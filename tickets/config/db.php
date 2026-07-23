@@ -18,7 +18,7 @@
 define('DB_HOST', 'localhost');      // Servidor de base de datos
 define('DB_NAME', 'ticket');         // Nombre de la base de datos
 define('DB_USER', 'root');           // Usuario de MySQL/MariaDB
-define('DB_PASS', '');               // Contraseña del usuario (root local no tiene contraseña)
+define('DB_PASS', '');           // Contraseña del usuario
 define('DB_CHARSET', 'utf8mb4');     // Juego de caracteres
 
 // DSN para PDO (MySQL/MariaDB)

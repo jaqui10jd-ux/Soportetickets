@@ -25,3 +25,4 @@ vendor/
 
 # Archivos de carga/uploads (cuando se implemente)
 uploads/
+/deploy

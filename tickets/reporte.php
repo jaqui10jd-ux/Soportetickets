@@ -1,5 +1,10 @@
 <?php
+require_once 'includes/auth.php';
 require_once 'includes/funciones.php';
+
+// Si no está autenticado, se permite ver el reporte (es la página de impresión
+// pública de un ticket) pero no se registrará atención a ningún usuario.
+$usuarioLogueado = usuarioActual();
 
 // Identificador del ticket
 $id = isset($_GET['id']) ? (int) $_GET['id'] : 0;
@@ -12,10 +17,31 @@ if ($id <= 0) {
 $ticket = obtenerTicketPorId($pdo, $id);
 
 // Al imprimir un ticket abierto se pasa automáticamente a "En atención"
-if ($ticket && $ticket['estatus'] === 'A') {
-    actualizarEstatusTicket($pdo, $id, 'B');
-    $ticket['estatus'] = 'B';
+// y se asigna al usuario logueado (si lo hay).
+if ($ticket && $ticket['estatus'] === 'A' && $usuarioLogueado) {
+    actualizarEstatusTicket($pdo, $id, 'B', (int) $usuarioLogueado['id']);
+    $ticket['estatus']    = 'B';
+    $ticket['asignado_a'] = (int) $usuarioLogueado['id'];
+    // Refrescar el ticket para que asignado_a tenga el valor correcto
+    $ticket = obtenerTicketPorId($pdo, $id);
 }
+
+// Resolver el nombre del técnico (preferimos FK; fallback a perit histórico)
+$nombreTecnico = '';
+if ($ticket) {
+    if (!empty($ticket['asignado_a'])) {
+        $nombreTecnico = obtenerNombreUsuario($pdo, (int) $ticket['asignado_a']);
+    }
+    if ($nombreTecnico === '' && !empty($ticket['cerrado_por'])) {
+        $nombreTecnico = obtenerNombreUsuario($pdo, (int) $ticket['cerrado_por']);
+    }
+    if ($nombreTecnico === '' && !empty($ticket['perit'])) {
+        $nombreTecnico = $ticket['perit'];
+    }
+}
+
+// Historial del ticket (solo se muestra en pantalla, no en impresión)
+$historial = $usuarioLogueado ? obtenerHistorialTicket($pdo, $id) : [];
 
 function textoEstatus(string $estatus): string
 {
@@ -37,6 +63,17 @@ function claseEstatus(string $estatus): string
     };
 }
 
+function textoAccionHistorial(string $accion): string
+{
+    return match ($accion) {
+        'creado'      => 'Creado',
+        'asignado'    => 'Asignado',
+        'en_atencion' => 'En atención',
+        'cerrado'     => 'Cerrado',
+        default       => ucfirst($accion),
+    };
+}
+
 ?><!DOCTYPE html>
 <html lang="es">
 
@@ -47,6 +84,7 @@ function claseEstatus(string $estatus): string
 
   <!-- Bootstrap básico -->
   <link href="assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
+  <link href="assets/vendor/bootstrap-icons/bootstrap-icons.css" rel="stylesheet">
 
   <style>
     body {
@@ -98,26 +136,28 @@ function claseEstatus(string $estatus): string
       margin-bottom: 4px;
     }
 
+    .historial-panel { margin-top: 30px; padding-top: 20px; border-top: 1px dashed #ccc; }
+    .historial-panel h6 { color: #149ddd; font-weight: 600; }
+    .timeline-item { padding-left: 1.25rem; position: relative; margin-bottom: 0.9rem; }
+    .timeline-item::before {
+      content: ''; position: absolute; left: 0; top: 6px;
+      width: 10px; height: 10px; border-radius: 50%;
+      background: #149ddd;
+    }
+    .timeline-item::after {
+      content: ''; position: absolute; left: 4px; top: 18px; bottom: -14px;
+      width: 2px; background: #e0e0e0;
+    }
+    .timeline-item:last-child::after { display: none; }
+    .timeline-accion { font-weight: 600; color: #333; }
+    .timeline-meta { font-size: 0.85rem; color: #6c757d; }
+
     @media print {
-      body {
-        background: #fff;
-      }
-
-      .no-print {
-        display: none !important;
-      }
-
-      .ticket-container {
-        border: none;
-        box-shadow: none;
-        margin: 0;
-        padding: 10px 0;
-      }
-
-      a {
-        text-decoration: none !important;
-        color: #000 !important;
-      }
+      body { background: #fff; }
+      .no-print { display: none !important; }
+      .ticket-container { border: none; box-shadow: none; margin: 0; padding: 10px 0; }
+      .historial-panel { display: none !important; }
+      a { text-decoration: none !important; color: #000 !important; }
     }
   </style>
 </head>
@@ -125,7 +165,7 @@ function claseEstatus(string $estatus): string
 <body>
   <div class="container ticket-container">
     <div class="ticket-header">
-      <img src="assets/img/issemymlogo.png" alt="Logo ISSEMyM">
+      <img src="assets/img/issemymlogo.png" alt="Logo ISSEMyM" onerror="this.style.display='none'">
       <h2 class="ticket-title">Ticket de Soporte Técnico</h2>
       <p class="mb-0 text-muted">Centro Médico ISSEMyM</p>
     </div>
@@ -205,14 +245,38 @@ function claseEstatus(string $estatus): string
           <div class="firma">
             <p class="fw-bold mb-0">Firma del Técnico</p>
             <p class="small text-muted">
-              <?php echo $ticket['estatus'] === 'C' ? escaparHtml($ticket['perit']) : '________________________'; ?>
+              <?php echo $nombreTecnico !== '' ? escaparHtml($nombreTecnico) : '________________________'; ?>
             </p>
           </div>
         </div>
       </div>
 
+      <?php if (!empty($historial)): ?>
+      <div class="historial-panel no-print">
+        <h6><i class="bi bi-clock-history"></i> Historial del ticket</h6>
+        <?php foreach ($historial as $h): ?>
+          <div class="timeline-item">
+            <div class="timeline-accion">
+              <?php echo escaparHtml(textoAccionHistorial($h['accion'])); ?>
+              <?php if (!empty($h['usuario_nombre'])): ?>
+                <span class="text-muted fw-normal">— <?php echo escaparHtml($h['usuario_nombre']); ?></span>
+              <?php endif; ?>
+            </div>
+            <?php if (!empty($h['comentario'])): ?>
+              <div class="small text-muted"><?php echo escaparHtml($h['comentario']); ?></div>
+            <?php endif; ?>
+            <div class="timeline-meta">
+              <?php echo escaparHtml(date('d/m/Y H:i', strtotime($h['fecha']))); ?>
+            </div>
+          </div>
+        <?php endforeach; ?>
+      </div>
+      <?php endif; ?>
+
       <div class="mt-4 text-center no-print">
-        <button type="button" class="btn btn-primary" onclick="window.print()">Imprimir</button>
+        <button type="button" class="btn btn-primary" onclick="window.print()">
+          <i class="bi bi-printer"></i> Imprimir
+        </button>
         <a href="admin.php" class="btn btn-outline-secondary ms-2">Volver al panel</a>
         <a href="index.php" class="btn btn-outline-primary ms-2">Volver al inicio</a>
       </div>
