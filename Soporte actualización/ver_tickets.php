@@ -37,8 +37,8 @@ include("configs.php");
     <nav id="navmenu" class="navmenu">
       <ul>
         <li><a href="index.php#hero"><i class="bi bi-house navicon"></i><span>Inicio</span></a></li>
-        <li><a href="admin.php"><i class="bi bi-person navicon"></i><span>Administración</span></a></li>
         <li><a href="index.php#contact"><i class="bi bi-envelope navicon"></i><span>Generar ticket</span></a></li>
+        <li><a href="admin.php"><i class="bi bi-person navicon"></i><span>Administración</span></a></li>
         <li><a href="ver_tickets.php" class="active"><i class="bi bi-file-earmark-text navicon"></i><span>Tickets pendientes</span></a></li>
       </ul>
     </nav>
