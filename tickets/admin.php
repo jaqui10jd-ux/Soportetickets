@@ -216,10 +216,36 @@ if ($metodo === 'GET') {
     }
 }
 
-$tickets = obtenerTicketsFiltrados($pdoLocal, array_merge([
+// --- Paginación server-side: 50 tickets por página -------------------
+$porPagina = 50;
+$pagina    = isset($_GET['page']) ? (int) $_GET['page'] : 1;
+if ($pagina < 1) $pagina = 1;
+
+$filtrosParaQuery = array_merge([
     'estatus'    => $estatusParaQuery,
     'usuario_id' => $usuarioFiltro > 0 ? $usuarioFiltro : null,
-], $filtrosFechaParaQuery));
+], $filtrosFechaParaQuery);
+
+$totalTickets  = contarTicketsFiltrados($pdoLocal, $filtrosParaQuery);
+$totalPaginas  = $totalTickets > 0 ? (int) ceil($totalTickets / $porPagina) : 1;
+if ($pagina > $totalPaginas) $pagina = $totalPaginas;
+$offset = ($pagina - 1) * $porPagina;
+
+$tickets = obtenerTicketsFiltrados($pdoLocal, $filtrosParaQuery, $porPagina, $offset);
+
+// Query string base para los enlaces de paginación (preserva filtros).
+$qsBase = http_build_query(array_filter([
+    'estatus'     => $estatusFiltro !== 'pendientes' ? $estatusFiltro : null,
+    'usuario_id'  => $usuarioFiltro > 0 ? $usuarioFiltro : null,
+    'fecha_preset'=> $fechaPreset !== '' ? $fechaPreset : null,
+    'fecha_desde' => ($presetEfectivo === 'personalizado' && $fechaDesde) ? $fechaDesde : null,
+    'fecha_hasta' => ($presetEfectivo === 'personalizado' && $fechaHasta) ? $fechaHasta : null,
+]));
+
+$hrefPagina = function (int $p) use ($qsBase): string {
+    $qs = $qsBase . ($qsBase !== '' ? '&' : '') . 'page=' . $p;
+    return 'admin.php' . ($qs !== '' ? '?' . $qs : '');
+};
 
 $conteos = contarTicketsPorEstatus($pdoLocal);
 
@@ -493,10 +519,7 @@ function textoEstatus(string $estatus): string
               </div>
               <div class="drp-foot">
                 <span class="drp-range-text"></span>
-                <div class="drp-actions">
-                  <button type="button" class="drp-clear">Limpiar</button>
-                  <button type="button" class="drp-apply">Aplicar</button>
-                </div>
+                <button type="button" class="drp-clear">Limpiar</button>
               </div>
             </div>
             <input type="hidden" name="fecha_desde" value="<?php echo escaparHtml($fechaDesde); ?>">
@@ -517,7 +540,7 @@ function textoEstatus(string $estatus): string
       <?php
         $hayFiltrosActivos = $estatusFiltro !== 'pendientes'
             || $usuarioFiltro > 0
-            || $presetEfectivo !== 'semana';
+            || $presetEfectivo !== 'todos';
       ?>
       <?php if ($hayFiltrosActivos): ?>
       <div class="mt-3 d-flex flex-wrap gap-2">
@@ -540,7 +563,7 @@ function textoEstatus(string $estatus): string
             Asignado a: <?php echo escaparHtml($nombreFiltro); ?>
           </span>
         <?php endif; ?>
-        <?php if ($presetEfectivo !== 'semana'): ?>
+        <?php if ($presetEfectivo !== 'todos'): ?>
           <span class="filter-chip">
             <i class="bi bi-calendar-range"></i>
             <?php echo escaparHtml($resumenFecha); ?>
@@ -632,7 +655,7 @@ function textoEstatus(string $estatus): string
               <td colspan="10">
                 <div class="empty-state">
                   <i class="bi bi-inbox"></i>
-                  No hay tickets<?php echo $fechaFiltro ? ' para la fecha seleccionada' : ''; ?> con los filtros actuales.
+                  No hay tickets<?php echo ($presetEfectivo !== 'todos' && ($fechaDesde || $fechaHasta)) ? ' para el rango seleccionado' : ''; ?> con los filtros actuales.
                 </div>
               </td>
             </tr>
@@ -713,6 +736,38 @@ function textoEstatus(string $estatus): string
           </tbody>
         </table>
       </div>
+
+      <?php if ($totalPaginas > 1): ?>
+      <nav class="paginacion" aria-label="Paginación de tickets">
+        <span class="pag-info">Página <strong><?php echo $pagina; ?></strong> de <strong><?php echo $totalPaginas; ?></strong> · <?php echo $totalTickets; ?> tickets</span>
+        <ul class="pag-lista">
+          <li class="pag-item<?php echo $pagina <= 1 ? ' disabled' : ''; ?>">
+            <a class="pag-link" href="<?php echo escaparHtml($hrefPagina(max(1, $pagina - 1))); ?>" aria-label="Anterior"<?php echo $pagina <= 1 ? ' tabindex="-1" aria-disabled="true"' : ''; ?>>&laquo;</a>
+          </li>
+          <?php
+          // Mostrar ventana de páginas alrededor de la actual para no dibujar 50 botones.
+          $inicio = max(1, $pagina - 4);
+          $fin    = min($totalPaginas, $pagina + 4);
+          if ($inicio > 1) {
+              echo '<li class="pag-item"><a class="pag-link" href="' . escaparHtml($hrefPagina(1)) . '">1</a></li>';
+              if ($inicio > 2) echo '<li class="pag-ellipsis"><span>…</span></li>';
+          }
+          for ($p = $inicio; $p <= $fin; $p++) {
+              $activo = $p === $pagina ? ' active' : '';
+              echo '<li class="pag-item' . $activo . '"><a class="pag-link" href="' . escaparHtml($hrefPagina($p)) . '">' . $p . '</a></li>';
+          }
+          if ($fin < $totalPaginas) {
+              if ($fin < $totalPaginas - 1) echo '<li class="pag-ellipsis"><span>…</span></li>';
+              echo '<li class="pag-item"><a class="pag-link" href="' . escaparHtml($hrefPagina($totalPaginas)) . '">' . $totalPaginas . '</a></li>';
+          }
+          ?>
+          <li class="pag-item<?php echo $pagina >= $totalPaginas ? ' disabled' : ''; ?>">
+            <a class="pag-link" href="<?php echo escaparHtml($hrefPagina(min($totalPaginas, $pagina + 1))); ?>" aria-label="Siguiente"<?php echo $pagina >= $totalPaginas ? ' tabindex="-1" aria-disabled="true"' : ''; ?>>&raquo;</a>
+          </li>
+        </ul>
+      </nav>
+      <?php endif; ?>
+
     </div>
   </div>
 
@@ -873,7 +928,6 @@ function textoEstatus(string $estatus): string
       const rangeText = drp.querySelector('.drp-range-text');
       const prevBtn = drp.querySelector('.drp-prev');
       const nextBtn = drp.querySelector('.drp-next');
-      const applyBtn = drp.querySelector('.drp-apply');
       const clearBtn = drp.querySelector('.drp-clear');
       const presetBtns = drp.querySelectorAll('.drp-presets button');
       const desdeInput = drp.querySelector('input[name="fecha_desde"]');
@@ -965,7 +1019,9 @@ function textoEstatus(string $estatus): string
         document.querySelectorAll('.combo.open').forEach(c => c.classList.remove('open'));
         drp.classList.add('open');
         trigger.setAttribute('aria-expanded', 'true');
-        // Asegurar que el calendario muestre el mes del rango activo
+        // Sincronizar desde el form para descartar medias selecciones previas
+        rangeStart = parse(desdeInput.value);
+        rangeEnd = parse(hastaInput.value);
         const base = rangeStart || new Date();
         viewDate = new Date(base.getFullYear(), base.getMonth(), 1);
         render();
@@ -995,15 +1051,25 @@ function textoEstatus(string $estatus): string
       daysEl.addEventListener('click', (e) => {
         const cell = e.target.closest('.drp-day:not(.empty)');
         if (!cell) return;
-        e.stopPropagation(); // evita que el click llegue al document-handler (que cerraría el popover porque render() reemplaza el target)
+        e.stopPropagation(); // evita que el click llegue al document-handler (render() reemplaza el target)
         const date = parse(cell.dataset.date);
         if (!rangeStart || (rangeStart && rangeEnd)) {
+          // Primera selección (o reinicio tras un rango completo)
           rangeStart = date; rangeEnd = null;
+          render();
         } else {
+          // Segunda selección: completa el rango, aplica y cierra
           if (date < rangeStart) { rangeEnd = rangeStart; rangeStart = date; }
           else { rangeEnd = date; }
+          desdeInput.value = fmt(rangeStart);
+          hastaInput.value = fmt(rangeEnd);
+          presetInput.value = 'personalizado';
+          triggerText.textContent = fmtShort(fmt(rangeStart)) + ' → ' + fmtShort(fmt(rangeEnd));
+          presetBtns.forEach(b => b.classList.toggle('active', b.dataset.preset === 'personalizado'));
+          render();
+          close();
+          submitForm(150);
         }
-        render();
       });
       daysEl.addEventListener('mouseover', (e) => {
         const cell = e.target.closest('.drp-day:not(.empty)');
@@ -1037,32 +1103,13 @@ function textoEstatus(string $estatus): string
         });
       });
 
-      applyBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        if (!rangeStart || !rangeEnd) {
-          // Si solo eligió inicio, asignar el mismo día como fin
-          if (rangeStart) rangeEnd = rangeStart;
-          else return; // sin selección
-        }
-        desdeInput.value = fmt(rangeStart);
-        hastaInput.value = fmt(rangeEnd);
-        presetInput.value = 'personalizado';
-        presetBtns.forEach(b => b.classList.toggle('active', b.dataset.preset === 'personalizado'));
-        triggerText.textContent = fmtShort(fmt(rangeStart)) + ' → ' + fmtShort(fmt(rangeEnd));
-        close();
-        submitForm(120);
-      });
-
       clearBtn.addEventListener('click', (e) => {
         e.stopPropagation();
+        // En admin.php el default es "todos" (sin filtro de fecha).
         rangeStart = null; rangeEnd = null; hoverDate = null;
-        desdeInput.value = ''; hastaInput.value = ''; presetInput.value = 'semana';
-        // Recargar a default semana actual
-        const r = computeRange('semana');
-        desdeInput.value = r[0]; hastaInput.value = r[1];
-        rangeStart = parse(r[0]); rangeEnd = parse(r[1]);
-        triggerText.textContent = fmtShort(r[0]) + ' → ' + fmtShort(r[1]);
-        presetBtns.forEach(b => b.classList.toggle('active', b.dataset.preset === 'semana'));
+        desdeInput.value = ''; hastaInput.value = ''; presetInput.value = 'todos';
+        triggerText.textContent = 'Sin filtro de fecha (todos)';
+        presetBtns.forEach(b => b.classList.toggle('active', b.dataset.preset === 'todos'));
         render();
         close();
         submitForm(120);

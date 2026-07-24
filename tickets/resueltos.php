@@ -13,10 +13,9 @@ $ingenieroId = isset($_GET['ingeniero_id']) ? (int) $_GET['ingeniero_id'] : 0;
 if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $fechaDesde)) $fechaDesde = '';
 if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $fechaHasta)) $fechaHasta = '';
 
-// Preset de fecha: 'hoy', 'semana', 'semana-pasada', 'mes', '30', 'personalizado'.
-// En resueltos la fecha es obligatoria — NO hay preset "todos".
+// Preset de fecha: 'hoy', 'semana', 'semana-pasada', 'mes', '30', 'todos', 'personalizado'.
 $fechaPreset = isset($_GET['fecha_preset']) ? trim($_GET['fecha_preset']) : '';
-$presetsValidos = ['hoy', 'semana', 'semana-pasada', 'mes', '30', 'personalizado'];
+$presetsValidos = ['hoy', 'semana', 'semana-pasada', 'mes', '30', 'todos', 'personalizado'];
 if (!in_array($fechaPreset, $presetsValidos, true)) {
     $fechaPreset = '';
 }
@@ -41,18 +40,22 @@ function calcularRangoPresetResueltos(string $preset): array {
         case '30':
             $desde = $hoy->modify('-29 days');
             return [$desde->format('Y-m-d'), $hoy->format('Y-m-d')];
+        case 'todos':
+            return ['', ''];
         default:
             return ['', ''];
     }
 }
 
-// Default: semana actual. Si el preset es 'personalizado', respetamos las fechas manuales.
-$presetEfectivo = $fechaPreset !== '' ? $fechaPreset : 'semana';
+// Default: 'todos' (sin filtro de fecha) — muestra TODO el histórico de resueltos.
+// El usuario puede acotar con presets.
+$presetEfectivo = $fechaPreset !== '' ? $fechaPreset : 'todos';
 if ($presetEfectivo !== 'personalizado') {
     [$fechaDesde, $fechaHasta] = calcularRangoPresetResueltos($presetEfectivo);
 }
 
 function resumenRangoFechaResueltos(string $preset, string $fechaDesde, string $fechaHasta): string {
+    if ($preset === 'todos') return 'Sin filtro de fecha (todos)';
     if ($preset === 'personalizado') {
         if ($fechaDesde && $fechaHasta) return date('d/m/Y', strtotime($fechaDesde)) . ' → ' . date('d/m/Y', strtotime($fechaHasta));
         if ($fechaDesde) return 'Desde ' . date('d/m/Y', strtotime($fechaDesde));
@@ -69,8 +72,6 @@ if ($fechaDesde)  $filtros['fecha_desde']  = $fechaDesde;
 if ($fechaHasta)  $filtros['fecha_hasta']  = $fechaHasta;
 if ($ingenieroId > 0) $filtros['ingeniero_id'] = $ingenieroId;
 
-$tickets = obtenerTicketsResueltos($pdo, $filtros);
-
 $tecnicos = obtenerTecnicos($pdo);
 
 if (!$esAdmin) {
@@ -79,8 +80,32 @@ if (!$esAdmin) {
   }));
   $ingenieroId = (int) $usuario['id'];
   $filtros['ingeniero_id'] = $ingenieroId;
-  $tickets = obtenerTicketsResueltos($pdo, $filtros);
 }
+
+// --- Paginación server-side: 50 tickets por página -------------------
+$porPagina = 50;
+$pagina    = isset($_GET['page']) ? (int) $_GET['page'] : 1;
+if ($pagina < 1) $pagina = 1;
+
+$totalTickets = contarTicketsResueltos($pdo, $filtros);
+$totalPaginas = $totalTickets > 0 ? (int) ceil($totalTickets / $porPagina) : 1;
+if ($pagina > $totalPaginas) $pagina = $totalPaginas;
+$offset = ($pagina - 1) * $porPagina;
+
+$tickets = obtenerTicketsResueltos($pdo, $filtros, $porPagina, $offset);
+
+// Query string base para los enlaces de paginación (preserva filtros).
+$qsBase = http_build_query(array_filter([
+    'ingeniero_id' => $ingenieroId > 0 ? $ingenieroId : null,
+    'fecha_preset' => $fechaPreset !== '' ? $fechaPreset : null,
+    'fecha_desde'  => ($presetEfectivo === 'personalizado' && $fechaDesde) ? $fechaDesde : null,
+    'fecha_hasta'  => ($presetEfectivo === 'personalizado' && $fechaHasta) ? $fechaHasta : null,
+]));
+
+$hrefPagina = function (int $p) use ($qsBase): string {
+    $qs = $qsBase . ($qsBase !== '' ? '&' : '') . 'page=' . $p;
+    return 'resueltos.php' . ($qs !== '' ? '?' . $qs : '');
+};
 
 $totalMostrados = count($tickets);
 ?>
@@ -187,6 +212,7 @@ $totalMostrados = count($tickets);
                 <button type="button" data-preset="semana-pasada" class="<?php echo $presetEfectivo === 'semana-pasada' ? 'active' : ''; ?>"><i class="bi bi-calendar-week-fill"></i> Semana pasada</button>
                 <button type="button" data-preset="mes" class="<?php echo $presetEfectivo === 'mes' ? 'active' : ''; ?>"><i class="bi bi-calendar3"></i> Este mes</button>
                 <button type="button" data-preset="30" class="<?php echo $presetEfectivo === '30' ? 'active' : ''; ?>"><i class="bi bi-calendar-range"></i> 30 días</button>
+                <button type="button" data-preset="todos" class="<?php echo $presetEfectivo === 'todos' ? 'active' : ''; ?>"><i class="bi bi-inboxes"></i> Ver todos</button>
               </div>
               <div class="drp-cal">
                 <div class="drp-cal-header">
@@ -201,10 +227,7 @@ $totalMostrados = count($tickets);
               </div>
               <div class="drp-foot">
                 <span class="drp-range-text"></span>
-                <div class="drp-actions">
-                  <button type="button" class="drp-clear">Reiniciar</button>
-                  <button type="button" class="drp-apply">Aplicar</button>
-                </div>
+                <button type="button" class="drp-clear">Limpiar</button>
               </div>
             </div>
             <input type="hidden" name="fecha_desde" value="<?php echo escaparHtml($fechaDesde); ?>">
@@ -225,9 +248,9 @@ $totalMostrados = count($tickets);
           </button>
         </div>
       </div>
-      <?php if ($presetEfectivo !== 'semana' || $ingenieroId > 0): ?>
+      <?php if ($presetEfectivo !== 'todos' || $ingenieroId > 0): ?>
       <div class="mt-3 d-flex flex-wrap gap-2">
-        <?php if ($presetEfectivo !== 'semana'): ?>
+        <?php if ($presetEfectivo !== 'todos'): ?>
           <span class="filter-chip"><i class="bi bi-calendar-range"></i> <?php echo escaparHtml($resumenFecha); ?></span>
         <?php endif; ?>
         <?php if ($ingenieroId):
@@ -294,6 +317,37 @@ $totalMostrados = count($tickets);
           </tbody>
         </table>
       </div>
+
+      <?php if ($totalPaginas > 1): ?>
+      <nav class="paginacion" aria-label="Paginación de tickets resueltos">
+        <span class="pag-info">Página <strong><?php echo $pagina; ?></strong> de <strong><?php echo $totalPaginas; ?></strong> · <?php echo $totalTickets; ?> tickets resueltos</span>
+        <ul class="pag-lista">
+          <li class="pag-item<?php echo $pagina <= 1 ? ' disabled' : ''; ?>">
+            <a class="pag-link" href="<?php echo escaparHtml($hrefPagina(max(1, $pagina - 1))); ?>" aria-label="Anterior"<?php echo $pagina <= 1 ? ' tabindex="-1" aria-disabled="true"' : ''; ?>>&laquo;</a>
+          </li>
+          <?php
+          $inicio = max(1, $pagina - 4);
+          $fin    = min($totalPaginas, $pagina + 4);
+          if ($inicio > 1) {
+              echo '<li class="pag-item"><a class="pag-link" href="' . escaparHtml($hrefPagina(1)) . '">1</a></li>';
+              if ($inicio > 2) echo '<li class="pag-ellipsis"><span>…</span></li>';
+          }
+          for ($p = $inicio; $p <= $fin; $p++) {
+              $activo = $p === $pagina ? ' active' : '';
+              echo '<li class="pag-item' . $activo . '"><a class="pag-link" href="' . escaparHtml($hrefPagina($p)) . '">' . $p . '</a></li>';
+          }
+          if ($fin < $totalPaginas) {
+              if ($fin < $totalPaginas - 1) echo '<li class="pag-ellipsis"><span>…</span></li>';
+              echo '<li class="pag-item"><a class="pag-link" href="' . escaparHtml($hrefPagina($totalPaginas)) . '">' . $totalPaginas . '</a></li>';
+          }
+          ?>
+          <li class="pag-item<?php echo $pagina >= $totalPaginas ? ' disabled' : ''; ?>">
+            <a class="pag-link" href="<?php echo escaparHtml($hrefPagina(min($totalPaginas, $pagina + 1))); ?>" aria-label="Siguiente"<?php echo $pagina >= $totalPaginas ? ' tabindex="-1" aria-disabled="true"' : ''; ?>>&raquo;</a>
+          </li>
+        </ul>
+      </nav>
+      <?php endif; ?>
+
     </div>
   </div>
 
@@ -450,7 +504,6 @@ $totalMostrados = count($tickets);
       const rangeText = drp.querySelector('.drp-range-text');
       const prevBtn = drp.querySelector('.drp-prev');
       const nextBtn = drp.querySelector('.drp-next');
-      const applyBtn = drp.querySelector('.drp-apply');
       const clearBtn = drp.querySelector('.drp-clear');
       const presetBtns = drp.querySelectorAll('.drp-presets button');
       const desdeInput = drp.querySelector('input[name="fecha_desde"]');
@@ -538,6 +591,9 @@ $totalMostrados = count($tickets);
         document.querySelectorAll('.combo.open').forEach(c => c.classList.remove('open'));
         drp.classList.add('open');
         trigger.setAttribute('aria-expanded', 'true');
+        // Sincronizar desde el form para descartar medias selecciones previas
+        rangeStart = parse(desdeInput.value);
+        rangeEnd = parse(hastaInput.value);
         const base = rangeStart || new Date();
         viewDate = new Date(base.getFullYear(), base.getMonth(), 1);
         render();
@@ -571,11 +627,19 @@ $totalMostrados = count($tickets);
         const date = parse(cell.dataset.date);
         if (!rangeStart || (rangeStart && rangeEnd)) {
           rangeStart = date; rangeEnd = null;
+          render();
         } else {
           if (date < rangeStart) { rangeEnd = rangeStart; rangeStart = date; }
           else { rangeEnd = date; }
+          desdeInput.value = fmt(rangeStart);
+          hastaInput.value = fmt(rangeEnd);
+          presetInput.value = 'personalizado';
+          triggerText.textContent = fmtShort(fmt(rangeStart)) + ' → ' + fmtShort(fmt(rangeEnd));
+          presetBtns.forEach(b => b.classList.toggle('active', b.dataset.preset === 'personalizado'));
+          render();
+          close();
+          submitForm(150);
         }
-        render();
       });
       daysEl.addEventListener('mouseover', (e) => {
         const cell = e.target.closest('.drp-day:not(.empty)');
@@ -590,6 +654,13 @@ $totalMostrados = count($tickets);
           const preset = btn.dataset.preset;
           presetBtns.forEach(b => b.classList.toggle('active', b === btn));
           const r = computeRange(preset);
+          if (preset === 'todos') {
+            desdeInput.value = ''; hastaInput.value = ''; presetInput.value = 'todos';
+            triggerText.textContent = 'Sin filtro de fecha (todos)';
+            close();
+            submitForm(120);
+            return;
+          }
           if (r === null) return;
           desdeInput.value = r[0]; hastaInput.value = r[1]; presetInput.value = preset;
           rangeStart = parse(r[0]); rangeEnd = parse(r[1]);
@@ -601,30 +672,13 @@ $totalMostrados = count($tickets);
         });
       });
 
-      applyBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        if (!rangeStart || !rangeEnd) {
-          if (rangeStart) rangeEnd = rangeStart;
-          else return;
-        }
-        desdeInput.value = fmt(rangeStart);
-        hastaInput.value = fmt(rangeEnd);
-        presetInput.value = 'personalizado';
-        presetBtns.forEach(b => b.classList.toggle('active', b.dataset.preset === 'personalizado'));
-        triggerText.textContent = fmtShort(fmt(rangeStart)) + ' → ' + fmtShort(fmt(rangeEnd));
-        close();
-        submitForm(120);
-      });
-
       clearBtn.addEventListener('click', (e) => {
         e.stopPropagation();
+        // En resueltos el default es "todos" (sin filtro de fecha).
         rangeStart = null; rangeEnd = null; hoverDate = null;
-        const r = computeRange('semana');
-        desdeInput.value = r[0]; hastaInput.value = r[1]; presetInput.value = 'semana';
-        rangeStart = parse(r[0]); rangeEnd = parse(r[1]);
-        triggerText.textContent = fmtShort(r[0]) + ' → ' + fmtShort(r[1]);
-        presetBtns.forEach(b => b.classList.toggle('active', b.dataset.preset === 'semana'));
-        viewDate = new Date(rangeStart.getFullYear(), rangeStart.getMonth(), 1);
+        desdeInput.value = ''; hastaInput.value = ''; presetInput.value = 'todos';
+        triggerText.textContent = 'Sin filtro de fecha (todos)';
+        presetBtns.forEach(b => b.classList.toggle('active', b.dataset.preset === 'todos'));
         render();
         close();
         submitForm(120);

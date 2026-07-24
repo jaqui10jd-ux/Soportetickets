@@ -76,13 +76,16 @@ function obtenerTicketsPorEstatusYFecha(PDO $pdo, $estatus, ?string $fecha): arr
 
 /**
  * Obtiene tickets aplicando filtros opcionales combinables:
- * estatus (array), usuario (asignado_a), fecha de apertura exacta.
+ * estatus (array), usuario (asignado_a), fecha de apertura exacta o rango.
  *
  * @param PDO $pdo
- * @param array $filtros  Claves: 'estatus' (array|string), 'usuario_id' (int), 'fecha' (Y-m-d)
+ * @param array $filtros  Claves: 'estatus' (array|string), 'usuario_id' (int),
+ *                        'fecha' (Y-m-d), 'fecha_desde', 'fecha_hasta'.
+ * @param int|null $limit   Para paginación: cuántos registros devolver.
+ * @param int $offset       Para paginación: desde qué registro empezar.
  * @return array
  */
-function obtenerTicketsFiltrados(PDO $pdo, array $filtros = []): array
+function obtenerTicketsFiltrados(PDO $pdo, array $filtros = [], ?int $limit = null, int $offset = 0): array
 {
     $estatus = $filtros['estatus'] ?? ['A', 'B'];
     $params = is_array($estatus) ? array_values($estatus) : [$estatus];
@@ -121,9 +124,51 @@ function obtenerTicketsFiltrados(PDO $pdo, array $filtros = []): array
 
     $sql .= " ORDER BY t.fecha DESC";
 
+    if ($limit !== null) {
+        $sql .= " LIMIT " . (int) $limit . " OFFSET " . (int) $offset;
+    }
+
     $stmt = $pdo->prepare($sql);
     $stmt->execute($params);
     return $stmt->fetchAll();
+}
+
+/**
+ * Cuenta cuántos tickets hay con los mismos filtros de obtenerTicketsFiltrados.
+ * Útil para calcular el total de páginas del paginado.
+ */
+function contarTicketsFiltrados(PDO $pdo, array $filtros = []): int
+{
+    $estatus = $filtros['estatus'] ?? ['A', 'B'];
+    $params = is_array($estatus) ? array_values($estatus) : [$estatus];
+    $placeholders = is_array($estatus)
+        ? implode(',', array_fill(0, count($estatus), '?'))
+        : '?';
+
+    $sql = "SELECT COUNT(*) FROM tickets_soporte t WHERE t.estatus IN ({$placeholders})";
+
+    if (!empty($filtros['usuario_id'])) {
+        $sql .= " AND t.asignado_a = ?";
+        $params[] = (int) $filtros['usuario_id'];
+    }
+    if (!empty($filtros['fecha_desde']) && !empty($filtros['fecha_hasta'])) {
+        $sql .= " AND DATE(t.fecha) BETWEEN ? AND ?";
+        $params[] = $filtros['fecha_desde'];
+        $params[] = $filtros['fecha_hasta'];
+    } elseif (!empty($filtros['fecha_desde'])) {
+        $sql .= " AND DATE(t.fecha) >= ?";
+        $params[] = $filtros['fecha_desde'];
+    } elseif (!empty($filtros['fecha_hasta'])) {
+        $sql .= " AND DATE(t.fecha) <= ?";
+        $params[] = $filtros['fecha_hasta'];
+    } elseif (!empty($filtros['fecha'])) {
+        $sql .= " AND DATE(t.fecha) = ?";
+        $params[] = $filtros['fecha'];
+    }
+
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute($params);
+    return (int) $stmt->fetchColumn();
 }
 
 /**
@@ -257,9 +302,11 @@ function cerrarTicket(PDO $pdo, int $id, string $perit, string $coment, ?int $us
  *                       - 'fecha_desde' (Y-m-d)  Filtra por fecha de CIERRE (fechater).
  *                       - 'fecha_hasta' (Y-m-d)
  *                       - 'ingeniero_id' (int)    Filtra por cerrado_por.
+ * @param int|null $limit   Para paginación: cuántos registros devolver.
+ * @param int $offset       Para paginación: desde qué registro empezar.
  * @return array
  */
-function obtenerTicketsResueltos(PDO $pdo, array $filtros = []): array
+function obtenerTicketsResueltos(PDO $pdo, array $filtros = [], ?int $limit = null, int $offset = 0): array
 {
     $sql = "SELECT t.id, t.tsol, t.tarea, t.fecha, t.fechater, t.perit, t.coment,
                    t.cerrado_por, t.asignado_a,
@@ -287,9 +334,40 @@ function obtenerTicketsResueltos(PDO $pdo, array $filtros = []): array
 
     $sql .= " ORDER BY t.fechater DESC, t.id DESC";
 
+    if ($limit !== null) {
+        $sql .= " LIMIT " . (int) $limit . " OFFSET " . (int) $offset;
+    }
+
     $stmt = $pdo->prepare($sql);
     $stmt->execute($params);
     return $stmt->fetchAll();
+}
+
+/**
+ * Cuenta cuántos tickets resueltos hay con los mismos filtros de
+ * obtenerTicketsResueltos. Para paginación.
+ */
+function contarTicketsResueltos(PDO $pdo, array $filtros = []): int
+{
+    $sql = "SELECT COUNT(*) FROM tickets_soporte t WHERE t.estatus = 'C'";
+    $params = [];
+
+    if (!empty($filtros['fecha_desde'])) {
+        $sql .= " AND DATE(t.fechater) >= ?";
+        $params[] = $filtros['fecha_desde'];
+    }
+    if (!empty($filtros['fecha_hasta'])) {
+        $sql .= " AND DATE(t.fechater) <= ?";
+        $params[] = $filtros['fecha_hasta'];
+    }
+    if (!empty($filtros['ingeniero_id'])) {
+        $sql .= " AND t.cerrado_por = ?";
+        $params[] = (int) $filtros['ingeniero_id'];
+    }
+
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute($params);
+    return (int) $stmt->fetchColumn();
 }
 
 /**
