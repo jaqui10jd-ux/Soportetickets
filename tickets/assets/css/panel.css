@@ -1,0 +1,423 @@
+/* ============================================================
+   panel.css — Sistema de diseño del panel administrativo
+   Hereda los tokens de main.css (index.php) para mantener
+   la misma identidad visual: naranja #F25D27 como acento,
+   Raleway para titulos, Poppins para cuerpo, sombras sutiles.
+   ============================================================ */
+
+body.panel-page {
+  background: var(--background-color);
+  color: var(--default-color);
+  font-family: 'Poppins', 'Roboto', sans-serif;
+  min-height: 100vh;
+}
+
+/* ---------- Navbar superior (estilo index.php) ---------- */
+.panel-nav {
+  background: var(--surface-color);
+  border-bottom: 3px solid var(--accent-color);
+  box-shadow: 0 2px 12px rgba(69, 80, 91, 0.08);
+  padding: 0.6rem 1.25rem;
+  position: sticky;
+  top: 0;
+  z-index: 1020;
+}
+.panel-nav-brand {
+  font-family: var(--heading-font);
+  font-weight: 700;
+  font-size: 1.15rem;
+  color: var(--heading-color);
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  text-decoration: none;
+}
+.panel-nav-brand i {
+  color: var(--accent-color);
+  font-size: 1.4rem;
+}
+.panel-nav-link {
+  color: var(--nav-color) !important;
+  font-weight: 500;
+  padding: 0.45rem 0.9rem !important;
+  border-radius: 6px;
+  transition: 0.25s;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.panel-nav-link:hover {
+  color: var(--accent-color) !important;
+  background: color-mix(in srgb, var(--accent-color) 12%, transparent);
+}
+.panel-nav-link.active {
+  color: var(--contrast-color) !important;
+  background: var(--accent-color);
+}
+.panel-user-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.4rem 0.85rem;
+  background: color-mix(in srgb, var(--accent-color) 10%, transparent);
+  color: var(--heading-color);
+  border-radius: 50px;
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+.panel-user-chip i { color: var(--accent-color); }
+.panel-user-chip small { color: var(--default-color); opacity: 0.7; }
+
+.btn-logout {
+  background: transparent;
+  border: 1.5px solid color-mix(in srgb, var(--accent-color) 35%, transparent);
+  color: var(--accent-color);
+  padding: 0.35rem 0.85rem;
+  border-radius: 50px;
+  font-weight: 500;
+  font-size: 0.85rem;
+  transition: 0.25s;
+}
+.btn-logout:hover {
+  background: var(--accent-color);
+  color: var(--contrast-color);
+  border-color: var(--accent-color);
+}
+
+/* ---------- Titulo de seccion (estilo index.php .section-title) ---------- */
+.panel-section-title {
+  text-align: left;
+  margin-bottom: 1.5rem;
+}
+.panel-section-title h2 {
+  font-family: var(--heading-font);
+  font-size: 2rem;
+  font-weight: 700;
+  color: var(--heading-color);
+  margin: 0 0 0.3rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.panel-section-title h2::before {
+  content: '';
+  position: relative;
+  width: 8px;
+  height: 28px;
+  background: var(--accent-color);
+  border-radius: 4px;
+  display: inline-block;
+}
+.panel-section-title p {
+  color: var(--default-color);
+  opacity: 0.7;
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+/* ---------- Tarjetas / stats ---------- */
+.panel-card {
+  background: var(--surface-color);
+  border-radius: 12px;
+  padding: 1.25rem;
+  box-shadow: 0 2px 12px rgba(69, 80, 91, 0.06);
+  border: 1px solid rgba(69, 80, 91, 0.06);
+  transition: 0.25s;
+  height: 100%;
+}
+.panel-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 6px 20px rgba(242, 93, 39, 0.15);
+  border-color: color-mix(in srgb, var(--accent-color) 30%, transparent);
+}
+.panel-stat-icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.5rem;
+  background: color-mix(in srgb, var(--accent-color) 12%, transparent);
+  color: var(--accent-color);
+}
+.panel-stat-label { color: var(--default-color); opacity: 0.65; font-size: 0.85rem; }
+.panel-stat-value {
+  font-family: var(--heading-font);
+  font-size: 1.85rem;
+  font-weight: 700;
+  color: var(--heading-color);
+  line-height: 1;
+}
+
+/* ---------- Barra de filtros (estilo reactivo) ---------- */
+.panel-filters {
+  background: var(--surface-color);
+  border-radius: 12px;
+  padding: 1.1rem 1.25rem;
+  box-shadow: 0 2px 12px rgba(69, 80, 91, 0.06);
+  border-top: 3px solid var(--accent-color);
+}
+.panel-filters label {
+  font-size: 0.8rem;
+  color: var(--default-color);
+  opacity: 0.7;
+  font-weight: 500;
+  margin-bottom: 0.25rem;
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+.panel-filters label i { color: var(--accent-color); }
+.panel-filters .form-control,
+.panel-filters .form-select {
+  border-radius: 8px;
+  border: 1.5px solid rgba(69, 80, 91, 0.15);
+  padding: 0.45rem 0.75rem;
+  font-size: 0.9rem;
+  transition: 0.2s;
+}
+.panel-filters .form-control:focus,
+.panel-filters .form-select:focus {
+  border-color: var(--accent-color);
+  box-shadow: 0 0 0 0.2rem color-mix(in srgb, var(--accent-color) 18%, transparent);
+}
+
+/* Botones estilo index.php (pill shape, accent bg) */
+.btn-pill {
+  border: 0;
+  padding: 0.5rem 1.4rem;
+  border-radius: 50px;
+  font-weight: 500;
+  transition: 0.3s;
+  background: var(--accent-color);
+  color: var(--contrast-color);
+}
+.btn-pill:hover {
+  background: color-mix(in srgb, var(--accent-color), white 15%);
+  transform: translateY(-1px);
+  color: var(--contrast-color);
+}
+.btn-pill-outline {
+  border: 1.5px solid color-mix(in srgb, var(--accent-color) 40%, transparent);
+  background: transparent;
+  color: var(--accent-color);
+  padding: 0.5rem 1.1rem;
+  border-radius: 50px;
+  font-weight: 500;
+  transition: 0.25s;
+}
+.btn-pill-outline:hover {
+  background: var(--accent-color);
+  color: var(--contrast-color);
+}
+
+/* Chips de filtros activos */
+.filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.3rem 0.7rem;
+  background: color-mix(in srgb, var(--accent-color) 10%, transparent);
+  color: var(--heading-color);
+  border: 1px solid color-mix(in srgb, var(--accent-color) 25%, transparent);
+  border-radius: 50px;
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+.filter-chip i { color: var(--accent-color); }
+
+/* ---------- Tabla de tickets ---------- */
+.panel-table {
+  background: var(--surface-color);
+  border-radius: 12px;
+  padding: 1.5rem;
+  box-shadow: 0 2px 12px rgba(69, 80, 91, 0.06);
+  overflow: hidden;
+}
+.panel-table h3 {
+  font-family: var(--heading-font);
+  font-weight: 600;
+  color: var(--heading-color);
+  margin-bottom: 1rem;
+  font-size: 1.15rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.panel-table h3 .count {
+  background: color-mix(in srgb, var(--accent-color) 12%, transparent);
+  color: var(--accent-color);
+  padding: 0.15rem 0.65rem;
+  border-radius: 50px;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.panel-table table {
+  margin-bottom: 0;
+}
+.panel-table thead th {
+  background: color-mix(in srgb, var(--accent-color) 6%, var(--surface-color));
+  color: var(--heading-color);
+  font-weight: 600;
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  border-bottom: 2px solid color-mix(in srgb, var(--accent-color) 25%, transparent);
+  padding: 0.75rem 0.65rem;
+}
+.panel-table tbody td {
+  padding: 0.7rem 0.65rem;
+  vertical-align: middle;
+  border-color: rgba(69, 80, 91, 0.08);
+  font-size: 0.92rem;
+}
+.panel-table tbody tr {
+  transition: 0.15s;
+}
+.panel-table tbody tr:hover {
+  background: color-mix(in srgb, var(--accent-color) 4%, transparent);
+}
+
+/* ---------- Badges de estatus ---------- */
+.badge-estatus {
+  padding: 0.4rem 0.7rem;
+  border-radius: 50px;
+  font-weight: 600;
+  font-size: 0.78rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+.badge-estatus-A { background: #fff3cd; color: #664d03; }
+.badge-estatus-B { background: #cfe2ff; color: #084298; }
+.badge-estatus-C { background: #d1e7dd; color: #0f5132; }
+.badge-rol {
+  background: color-mix(in srgb, var(--accent-color) 12%, transparent);
+  color: var(--accent-color);
+  padding: 0.3rem 0.65rem;
+  border-radius: 50px;
+  font-weight: 500;
+  font-size: 0.78rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+/* ---------- Botones de accion en tabla ---------- */
+.btn-accion {
+  padding: 0.3rem 0.7rem;
+  font-size: 0.78rem;
+  border-radius: 8px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  transition: 0.2s;
+}
+.btn-accion.btn-accion-primary {
+  background: var(--accent-color);
+  color: var(--contrast-color);
+  border: 0;
+}
+.btn-accion.btn-accion-primary:hover {
+  background: color-mix(in srgb, var(--accent-color), white 15%);
+  color: var(--contrast-color);
+}
+.btn-accion.btn-accion-danger {
+  background: #dc3545;
+  color: #fff;
+  border: 0;
+}
+.btn-accion.btn-accion-danger:hover { background: #bb2d3b; color: #fff; }
+.btn-accion.btn-accion-outline {
+  background: transparent;
+  border: 1.5px solid rgba(69, 80, 91, 0.25);
+  color: var(--heading-color);
+}
+.btn-accion.btn-accion-outline:hover {
+  border-color: var(--accent-color);
+  color: var(--accent-color);
+}
+
+/* ---------- Modal estilo panel ---------- */
+.modal-content { border-radius: 12px; border: 0; box-shadow: 0 12px 40px rgba(0,0,0,0.18); }
+.modal-header { border-bottom: 1px solid rgba(69, 80, 91, 0.1); }
+.modal-header.bg-panel {
+  background: var(--accent-color);
+  color: var(--contrast-color);
+}
+.modal-footer { border-top: 1px solid rgba(69, 80, 91, 0.1); }
+.modal-title {
+  font-family: var(--heading-font);
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+.modal-title i { font-size: 1.2em; }
+
+/* ---------- Formulario de cierre ---------- */
+.panel-close-card {
+  background: var(--surface-color);
+  border-radius: 12px;
+  box-shadow: 0 4px 20px rgba(242, 93, 39, 0.1);
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--accent-color) 20%, transparent);
+}
+.panel-close-card .close-header {
+  background: var(--accent-color);
+  color: var(--contrast-color);
+  padding: 1rem 1.25rem;
+  font-family: var(--heading-font);
+  font-weight: 600;
+  font-size: 1.1rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.panel-close-card .close-body { padding: 1.5rem; }
+
+/* ---------- Estado vacio ---------- */
+.empty-state {
+  text-align: center;
+  padding: 3rem 1rem;
+  color: var(--default-color);
+  opacity: 0.6;
+}
+.empty-state i {
+  font-size: 3rem;
+  color: var(--accent-color);
+  opacity: 0.4;
+  display: block;
+  margin-bottom: 0.5rem;
+}
+
+/* ---------- Indicador "filtrando" ---------- */
+.filtrando-overlay {
+  position: fixed;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: rgba(255,255,255,0.5);
+  z-index: 1080;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--heading-font);
+  color: var(--accent-color);
+  font-weight: 600;
+  gap: 0.75rem;
+}
+.filtrando-overlay.active { display: flex; }
+.filtrando-overlay .spinner-border {
+  width: 1.5rem; height: 1.5rem;
+  border-width: 0.2em;
+  color: var(--accent-color);
+  border-right-color: transparent;
+}
+
+/* ---------- Print: ocultar navbar y filtros ---------- */
+@media print {
+  .panel-nav, .panel-filters, .no-print, .filtrando-overlay { display: none !important; }
+  body.panel-page { background: #fff; }
+  .panel-card, .panel-table { box-shadow: none; border: 0; }
+}

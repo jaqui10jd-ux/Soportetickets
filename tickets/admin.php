@@ -31,7 +31,6 @@ $estatusParaQuery = $estatusMap[$estatusFiltro];
 // Filtro por usuario (asignado_a). Ingeniero no-admin: solo puede verse a sí mismo.
 $usuarioFiltro = isset($_GET['usuario_id']) ? (int) $_GET['usuario_id'] : 0;
 if (!$esAdmin) {
-    // El ingeniero solo puede ver tickets asignados a él
     if ($usuarioFiltro !== 0 && $usuarioFiltro !== (int) $usuario['id']) {
         $usuarioFiltro = (int) $usuario['id'];
     }
@@ -42,16 +41,12 @@ $id = isset($_REQUEST['id']) ? (int) $_REQUEST['id'] : 0;
 
 $metodo = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
-// Mensaje de error de autorización (si viene de requerirRol())
 $errAuth = $_SESSION['error_auth'] ?? '';
 unset($_SESSION['error_auth']);
 
 // Manejo de acciones POST (cerrar ticket)
 if ($metodo === 'POST') {
     if ($accion === 'cerrar' && $id > 0) {
-        // El técnico que se registra como `perit` (texto histórico).
-        // Si el usuario es ingeniero, se fuerza a sí mismo; si es admin/jefe,
-        // puede elegir del select.
         $tecnicoId = isset($_POST['tecnico_id']) ? (int) $_POST['tecnico_id'] : 0;
         $perit     = isset($_POST['perit'])     ? trim($_POST['perit'])    : '';
         $coment    = isset($_POST['coment'])    ? trim($_POST['coment'])   : '';
@@ -62,7 +57,6 @@ if ($metodo === 'POST') {
             exit;
         }
 
-        // Ingeniero solo puede cerrar como él mismo
         if (!$esAdmin) {
             $tecnicoId = (int) $usuario['id'];
             $perit = $usuario['nombre_completo'];
@@ -88,23 +82,19 @@ if ($metodo === 'GET') {
     }
 }
 
-// Tickets aplicando los filtros (estatus, usuario, fecha)
 $tickets = obtenerTicketsFiltrados($pdoLocal, [
     'estatus'    => $estatusParaQuery,
     'usuario_id' => $usuarioFiltro > 0 ? $usuarioFiltro : null,
     'fecha'      => $fechaFiltro ?: null,
 ]);
 
-// Conteos para tarjetas de resumen
 $conteos = contarTicketsPorEstatus($pdoLocal);
 
-// Datos del ticket que se está cerrando, si aplica
 $ticketCerrar = null;
 if ($accion === 'cerrar' && $id > 0) {
     $ticketCerrar = obtenerTicketPorId($pdoLocal, $id);
 }
 
-// Lista dinámica de técnicos (desde BD). Fallback a arreglo si la tabla no existe.
 $tecnicos = [];
 try {
     $tecnicos = obtenerTecnicos($pdoLocal);
@@ -112,7 +102,6 @@ try {
     $tecnicos = [];
 }
 
-// Lista de usuarios activos para el filtro por usuario (admin/jefe pueden filtrar por cualquiera)
 $usuariosActivos = [];
 if ($esAdmin) {
     try {
@@ -121,6 +110,14 @@ if ($esAdmin) {
         $usuariosActivos = [];
     }
 }
+
+$opcionesEstatus = [
+    'pendientes' => 'Pendientes (Abierto + En atención)',
+    'A'          => 'Abierto',
+    'B'          => 'En atención',
+    'C'          => 'Cerrado',
+    'todos'      => 'Todos',
+];
 
 function textoEstatus(string $estatus): string
 {
@@ -131,16 +128,6 @@ function textoEstatus(string $estatus): string
         default => $estatus,
     };
 }
-
-function claseBadgeEstatus(string $estatus): string
-{
-    return match ($estatus) {
-        'A' => 'warning text-dark',
-        'B' => 'info',
-        'C' => 'success',
-        default => 'secondary',
-    };
-}
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -149,113 +136,67 @@ function claseBadgeEstatus(string $estatus): string
   <meta charset="utf-8">
   <meta content="width=device-width, initial-scale=1.0" name="viewport">
   <title>Panel - Departamento de informática</title>
-  <meta content="" name="description">
-  <meta content="" name="keywords">
 
-  <!-- Favicons -->
-   <link href="assets/img/favicon.png" rel="icon">
+  <link href="assets/img/favicon.png" rel="icon">
 
-  <!-- Fonts -->
   <link href="https://fonts.googleapis.com" rel="preconnect">
   <link href="https://fonts.gstatic.com" rel="preconnect" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Raleway:wght@400;500;600;700&family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 
-  <!-- Vendor CSS Files -->
   <link href="assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
   <link href="assets/vendor/bootstrap-icons/bootstrap-icons.css" rel="stylesheet">
   <link href="assets/vendor/aos/aos.css" rel="stylesheet">
 
-  <!-- Main CSS File -->
   <link href="assets/css/main.css" rel="stylesheet">
-
-  <style>
-    body { background: #f4f6f9; font-family: 'Poppins', 'Roboto', sans-serif; }
-    .navbar-sup { background: #149ddd; }
-    .navbar-sup .navbar-brand { font-weight: 600; }
-    .nav-link-sup {
-      color: rgba(255,255,255,0.85) !important;
-      font-weight: 500;
-      padding: 0.5rem 1rem !important;
-      border-radius: 6px;
-      transition: 0.2s;
-    }
-    .nav-link-sup:hover, .nav-link-sup.active {
-      color: #fff !important;
-      background: rgba(255,255,255,0.15);
-    }
-    .user-chip {
-      color: #fff;
-      font-size: 0.875rem;
-      padding: 0.4rem 0.75rem;
-      background: rgba(255,255,255,0.15);
-      border-radius: 20px;
-    }
-    .card-stat {
-      border: none;
-      border-radius: 10px;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.06);
-      transition: 0.2s;
-    }
-    .card-stat:hover { transform: translateY(-2px); box-shadow: 0 4px 14px rgba(0,0,0,0.1); }
-    .card-stat .stat-icon {
-      width: 48px; height: 48px; border-radius: 10px;
-      display: flex; align-items: center; justify-content: center;
-      font-size: 1.4rem;
-    }
-    .filter-bar {
-      background: #fff;
-      border-radius: 10px;
-      padding: 1rem 1.25rem;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.06);
-    }
-    .table-container { background: #fff; border-radius: 10px; padding: 1.5rem; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
-    .table > :not(caption) > * > * { padding: 0.75rem 0.6rem; }
-    .btn-accion { padding: 0.25rem 0.55rem; font-size: 0.8rem; }
-  </style>
+  <link href="assets/css/panel.css" rel="stylesheet">
 </head>
-<body class="index-page">
+<body class="panel-page">
 
-  <!-- Barra superior administrativa -->
-  <nav class="navbar navbar-expand-lg navbar-dark navbar-sup">
-    <div class="container-fluid">
-      <span class="navbar-brand mb-0 h1">
-        <i class="bi bi-headset"></i> Panel de Soporte
-      </span>
-      <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navSup">
-        <span class="navbar-toggler-icon"></span>
+  <!-- Navbar superior estilo index.php -->
+  <nav class="panel-nav">
+    <div class="container-fluid d-flex align-items-center justify-content-between flex-wrap gap-2">
+      <a class="panel-nav-brand" href="admin.php">
+        <i class="bi bi-headset"></i>
+        Panel de Soporte
+      </a>
+
+      <button class="btn btn-sm d-lg-none" type="button" data-bs-toggle="collapse" data-bs-target="#navPanel">
+        <i class="bi bi-list"></i>
       </button>
-      <div class="collapse navbar-collapse" id="navSup">
-        <ul class="navbar-nav me-auto">
+
+      <div class="collapse navbar-collapse d-lg-flex align-items-center gap-3" id="navPanel">
+        <ul class="navbar-nav d-flex flex-row flex-wrap gap-1 mb-0">
           <li class="nav-item">
-            <a class="nav-link nav-link-sup <?php echo $accion === '' ? 'active' : ''; ?>" href="admin.php">
+            <a class="panel-nav-link <?php echo $accion === '' ? 'active' : ''; ?>" href="admin.php">
               <i class="bi bi-list-task"></i> Pendientes
             </a>
           </li>
           <li class="nav-item">
-            <a class="nav-link nav-link-sup" href="resueltos.php">
+            <a class="panel-nav-link" href="resueltos.php">
               <i class="bi bi-check2-all"></i> Resueltos
             </a>
           </li>
           <?php if ($esAdmin): ?>
           <li class="nav-item">
-            <a class="nav-link nav-link-sup" href="usuarios.php">
+            <a class="panel-nav-link" href="usuarios.php">
               <i class="bi bi-people"></i> Usuarios
             </a>
           </li>
           <li class="nav-item">
-            <a class="nav-link nav-link-sup" href="roles.php">
+            <a class="panel-nav-link" href="roles.php">
               <i class="bi bi-person-badge"></i> Roles
             </a>
           </li>
           <?php endif; ?>
         </ul>
-        <div class="d-flex align-items-center gap-2">
-          <span class="user-chip">
+
+        <div class="d-flex align-items-center gap-2 ms-auto">
+          <span class="panel-user-chip">
             <i class="bi bi-person-circle"></i>
             <?php echo escaparHtml($usuario['nombre_completo']); ?>
-            <small class="text-white-50">· <?php echo escaparHtml($usuario['rol_nombre']); ?></small>
+            <small>· <?php echo escaparHtml($usuario['rol_nombre']); ?></small>
           </span>
-          <a href="logout.php" class="btn btn-light btn-sm">
+          <a href="logout.php" class="btn-logout">
             <i class="bi bi-box-arrow-right"></i> Salir
           </a>
         </div>
@@ -266,97 +207,76 @@ function claseBadgeEstatus(string $estatus): string
   <div class="container-fluid py-4">
 
     <?php if ($errAuth): ?>
-      <div class="alert alert-warning alert-dismissible fade show" role="alert">
+      <div class="alert alert-warning alert-dismissible fade show" role="alert" data-aos="fade-down">
         <i class="bi bi-exclamation-triangle"></i>
         <?php echo escaparHtml($errAuth); ?>
         <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
       </div>
     <?php endif; ?>
 
+    <!-- Titulo -->
+    <div class="panel-section-title" data-aos="fade-up">
+      <h2><i class="bi bi-speedometer2" style="color: var(--accent-color);"></i> Panel de Tickets</h2>
+      <p>Gestión de tickets pendientes y resueltos del Departamento de Informática.</p>
+    </div>
+
     <!-- Tarjetas de resumen -->
     <div class="row g-3 mb-4">
-      <div class="col-6 col-lg-3">
-        <div class="card card-stat">
-          <div class="card-body d-flex align-items-center">
-            <div class="stat-icon bg-warning bg-opacity-25 text-warning me-3">
-              <i class="bi bi-inbox"></i>
-            </div>
-            <div>
-              <div class="text-muted small">Abiertos</div>
-              <div class="fs-4 fw-bold"><?php echo (int) $conteos['A']; ?></div>
-            </div>
+      <div class="col-6 col-lg-3" data-aos="fade-up" data-aos-delay="0">
+        <div class="panel-card d-flex align-items-center">
+          <div class="panel-stat-icon me-3"><i class="bi bi-inbox"></i></div>
+          <div>
+            <div class="panel-stat-label">Abiertos</div>
+            <div class="panel-stat-value"><?php echo (int) $conteos['A']; ?></div>
           </div>
         </div>
       </div>
-      <div class="col-6 col-lg-3">
-        <div class="card card-stat">
-          <div class="card-body d-flex align-items-center">
-            <div class="stat-icon bg-info bg-opacity-25 text-info me-3">
-              <i class="bi bi-tools"></i>
-            </div>
-            <div>
-              <div class="text-muted small">En atención</div>
-              <div class="fs-4 fw-bold"><?php echo (int) $conteos['B']; ?></div>
-            </div>
+      <div class="col-6 col-lg-3" data-aos="fade-up" data-aos-delay="100">
+        <div class="panel-card d-flex align-items-center">
+          <div class="panel-stat-icon me-3"><i class="bi bi-tools"></i></div>
+          <div>
+            <div class="panel-stat-label">En atención</div>
+            <div class="panel-stat-value"><?php echo (int) $conteos['B']; ?></div>
           </div>
         </div>
       </div>
-      <div class="col-6 col-lg-3">
-        <div class="card card-stat">
-          <div class="card-body d-flex align-items-center">
-            <div class="stat-icon bg-success bg-opacity-25 text-success me-3">
-              <i class="bi bi-check2-circle"></i>
-            </div>
-            <div>
-              <div class="text-muted small">Cerrados</div>
-              <div class="fs-4 fw-bold"><?php echo (int) $conteos['C']; ?></div>
-            </div>
+      <div class="col-6 col-lg-3" data-aos="fade-up" data-aos-delay="200">
+        <div class="panel-card d-flex align-items-center">
+          <div class="panel-stat-icon me-3"><i class="bi bi-check2-circle"></i></div>
+          <div>
+            <div class="panel-stat-label">Cerrados</div>
+            <div class="panel-stat-value"><?php echo (int) $conteos['C']; ?></div>
           </div>
         </div>
       </div>
-      <div class="col-6 col-lg-3">
-        <div class="card card-stat">
-          <div class="card-body d-flex align-items-center">
-            <div class="stat-icon bg-primary bg-opacity-25 text-primary me-3">
-              <i class="bi bi-clipboard-data"></i>
-            </div>
-            <div>
-              <div class="text-muted small">Total</div>
-              <div class="fs-4 fw-bold"><?php echo array_sum($conteos); ?></div>
-            </div>
+      <div class="col-6 col-lg-3" data-aos="fade-up" data-aos-delay="300">
+        <div class="panel-card d-flex align-items-center">
+          <div class="panel-stat-icon me-3"><i class="bi bi-clipboard-data"></i></div>
+          <div>
+            <div class="panel-stat-label">Total</div>
+            <div class="panel-stat-value"><?php echo array_sum($conteos); ?></div>
           </div>
         </div>
       </div>
     </div>
 
-    <!-- Filtros combinables: estatus, usuario, fecha -->
-    <form method="get" class="filter-bar mb-4">
+    <!-- Filtros reactivos -->
+    <form method="get" class="panel-filters mb-4" id="formFiltros" data-aos="fade-up">
       <div class="row g-2 align-items-end">
         <div class="col-6 col-md-3">
-          <label for="estatus" class="form-label small text-muted mb-1">
-            <i class="bi bi-funnel"></i> Estatus
-          </label>
-          <select id="estatus" name="estatus" class="form-select">
-            <?php
-              $opcionesEstatus = [
-                  'pendientes' => 'Pendientes (Abierto + En atención)',
-                  'A'           => 'Abierto',
-                  'B'           => 'En atención',
-                  'C'           => 'Cerrado',
-                  'todos'       => 'Todos',
-              ];
-              foreach ($opcionesEstatus as $valor => $etiqueta) {
-                  $sel = ($estatusFiltro === $valor) ? 'selected' : '';
-                  echo "<option value=\"$valor\" $sel>$etiqueta</option>";
-              }
-            ?>
+          <label for="estatus"><i class="bi bi-funnel"></i> Estatus</label>
+          <select id="estatus" name="estatus" class="form-select" autocomplete="off">
+            <?php foreach ($opcionesEstatus as $valor => $etiqueta): ?>
+              <option value="<?php echo escaparHtml($valor); ?>"
+                <?php echo $estatusFiltro === $valor ? 'selected' : ''; ?>>
+                <?php echo escaparHtml($etiqueta); ?>
+              </option>
+            <?php endforeach; ?>
           </select>
         </div>
         <div class="col-6 col-md-3">
-          <label for="usuario_id" class="form-label small text-muted mb-1">
-            <i class="bi bi-person"></i> Asignado a
-          </label>
-          <select id="usuario_id" name="usuario_id" class="form-select">
+          <label for="usuario_id"><i class="bi bi-person"></i> Asignado a</label>
+          <select id="usuario_id" name="usuario_id" class="form-select" autocomplete="off">
             <option value="0">Todos</option>
             <?php if ($esAdmin): ?>
               <?php foreach ($usuariosActivos as $u): ?>
@@ -374,25 +294,24 @@ function claseBadgeEstatus(string $estatus): string
           </select>
         </div>
         <div class="col-6 col-md-3">
-          <label for="fecha" class="form-label small text-muted mb-1">
-            <i class="bi bi-calendar3"></i> Fecha de apertura
-          </label>
+          <label for="fecha"><i class="bi bi-calendar3"></i> Fecha de apertura</label>
           <input type="date" id="fecha" name="fecha" class="form-control"
-                 value="<?php echo escaparHtml($fechaFiltro); ?>">
+                 value="<?php echo escaparHtml($fechaFiltro); ?>" autocomplete="off">
         </div>
         <div class="col-6 col-md-3 d-flex gap-2">
-          <button type="submit" class="btn btn-primary flex-grow-1">
+          <button type="submit" class="btn-pill flex-grow-1">
             <i class="bi bi-search"></i> Buscar
           </button>
-          <a href="admin.php" class="btn btn-outline-secondary" title="Limpiar filtros">
+          <a href="admin.php" class="btn-pill-outline" title="Limpiar filtros">
             <i class="bi bi-arrow-counterclockwise"></i>
           </a>
         </div>
       </div>
       <?php if ($fechaFiltro || $estatusFiltro !== 'pendientes' || $usuarioFiltro > 0): ?>
-      <div class="mt-3 d-flex flex-wrap gap-1">
+      <div class="mt-3 d-flex flex-wrap gap-2">
         <?php if ($estatusFiltro !== 'pendientes'): ?>
-          <span class="badge bg-light text-dark border">
+          <span class="filter-chip">
+            <i class="bi bi-funnel"></i>
             Estatus: <?php echo escaparHtml($opcionesEstatus[$estatusFiltro]); ?>
           </span>
         <?php endif; ?>
@@ -404,12 +323,14 @@ function claseBadgeEstatus(string $estatus): string
             }
             if (!$nombreFiltro && !$esAdmin) { $nombreFiltro = $usuario['nombre_completo']; }
           ?>
-          <span class="badge bg-primary">
+          <span class="filter-chip">
+            <i class="bi bi-person"></i>
             Asignado a: <?php echo escaparHtml($nombreFiltro); ?>
           </span>
         <?php endif; ?>
         <?php if ($fechaFiltro): ?>
-          <span class="badge bg-light text-dark border">
+          <span class="filter-chip">
+            <i class="bi bi-calendar3"></i>
             Fecha: <?php echo escaparHtml(date('d/m/Y', strtotime($fechaFiltro))); ?>
           </span>
         <?php endif; ?>
@@ -417,17 +338,16 @@ function claseBadgeEstatus(string $estatus): string
       <?php endif; ?>
     </form>
 
-    <!-- Formulario de cierre (visible solo cuando se solicita cerrar un ticket) -->
+    <!-- Formulario de cierre -->
     <?php if ($ticketCerrar): ?>
-    <div class="row justify-content-center mb-4">
+    <div class="row justify-content-center mb-4" data-aos="fade-up">
       <div class="col-lg-8">
-        <div class="card shadow-sm">
-          <div class="card-header bg-danger text-white">
-            <h5 class="card-title mb-0">
-              <i class="bi bi-check-circle"></i> Cerrar ticket #<?php echo escaparHtml((string)$ticketCerrar['id']); ?>
-            </h5>
+        <div class="panel-close-card">
+          <div class="close-header">
+            <i class="bi bi-check-circle"></i>
+            Cerrar ticket #<?php echo escaparHtml((string)$ticketCerrar['id']); ?>
           </div>
-          <div class="card-body">
+          <div class="close-body">
             <form method="post" action="admin.php?accion=cerrar&id=<?php echo escaparHtml((string)$ticketCerrar['id']); ?>">
               <div class="mb-3">
                 <label for="tecnico_id" class="form-label">Técnico que atendió</label>
@@ -450,7 +370,7 @@ function claseBadgeEstatus(string $estatus): string
                   <input type="hidden" name="tecnico_id" value="<?php echo (int) $usuario['id']; ?>">
                   <input type="hidden" name="perit" value="<?php echo escaparHtml($usuario['nombre_completo']); ?>">
                   <div class="form-text">
-                    Como ingeniero, el cierre se registrará a tu nombre.
+                    <i class="bi bi-info-circle"></i> Como ingeniero, el cierre se registrará a tu nombre.
                   </div>
                 <?php else: ?>
                   <input type="hidden" name="perit" id="peritHidden" value="">
@@ -461,10 +381,10 @@ function claseBadgeEstatus(string $estatus): string
                 <textarea class="form-control" id="coment" name="coment" rows="4" required></textarea>
               </div>
               <div class="d-flex justify-content-between">
-                <a href="admin.php" class="btn btn-outline-secondary">
+                <a href="admin.php" class="btn-accion btn-accion-outline">
                   <i class="bi bi-x-lg"></i> Cancelar
                 </a>
-                <button type="submit" class="btn btn-danger">
+                <button type="submit" class="btn-accion btn-accion-primary">
                   <i class="bi bi-check-lg"></i> Guardar cierre
                 </button>
               </div>
@@ -476,8 +396,8 @@ function claseBadgeEstatus(string $estatus): string
     <?php endif; ?>
 
     <!-- Listado de tickets -->
-    <div class="table-container">
-      <h2 class="h5 mb-3">
+    <div class="panel-table" data-aos="fade-up">
+      <h3>
         <i class="bi bi-list-task"></i>
         <?php
           $titulos = [
@@ -487,18 +407,19 @@ function claseBadgeEstatus(string $estatus): string
               'C'          => 'Tickets cerrados',
               'todos'      => 'Todos los tickets',
           ];
-          echo escaparHtml($titulos[$estatusFiltro] . ' (' . count($tickets) . ')');
+          echo escaparHtml($titulos[$estatusFiltro]);
         ?>
-      </h2>
+        <span class="count"><?php echo count($tickets); ?></span>
+      </h3>
       <div class="table-responsive">
-        <table class="table table-striped table-hover table-bordered align-middle">
-          <thead class="table-light">
+        <table class="table table-hover align-middle">
+          <thead>
             <tr>
               <th>Reporte</th>
               <th>Estatus</th>
               <th>Fecha</th>
               <th>Solicitante</th>
-              <th class="d-none d-md-table-cell">Extensión</th>
+              <th class="d-none d-md-table-cell">Ext.</th>
               <th class="d-none d-md-table-cell">Piso</th>
               <th class="d-none d-lg-table-cell">Área</th>
               <th>Problema</th>
@@ -509,9 +430,11 @@ function claseBadgeEstatus(string $estatus): string
           <tbody>
             <?php if (empty($tickets)): ?>
             <tr>
-              <td colspan="10" class="text-center text-muted py-4">
-                <i class="bi bi-inbox fs-3 d-block mb-2"></i>
-                No hay tickets<?php echo $fechaFiltro ? ' para la fecha seleccionada' : ''; ?> con los filtros actuales.
+              <td colspan="10">
+                <div class="empty-state">
+                  <i class="bi bi-inbox"></i>
+                  No hay tickets<?php echo $fechaFiltro ? ' para la fecha seleccionada' : ''; ?> con los filtros actuales.
+                </div>
               </td>
             </tr>
             <?php else: ?>
@@ -519,7 +442,10 @@ function claseBadgeEstatus(string $estatus): string
               <tr>
                 <td class="fw-bold"><?php echo escaparHtml((string)$ticket['id']); ?></td>
                 <td>
-                  <span class="badge bg-<?php echo claseBadgeEstatus($ticket['estatus']); ?>">
+                  <span class="badge-estatus badge-estatus-<?php echo escaparHtml($ticket['estatus']); ?>">
+                    <?php if ($ticket['estatus'] === 'A'): ?><i class="bi bi-flag"></i>
+                    <?php elseif ($ticket['estatus'] === 'B'): ?><i class="bi bi-tools"></i>
+                    <?php else: ?><i class="bi bi-check2"></i><?php endif; ?>
                     <?php echo escaparHtml(textoEstatus($ticket['estatus'])); ?>
                   </span>
                 </td>
@@ -531,15 +457,15 @@ function claseBadgeEstatus(string $estatus): string
                 <td class="small text-truncate" style="max-width:280px;"><?php echo escaparHtml($ticket['tpro']); ?></td>
                 <td class="small">
                   <?php if (!empty($ticket['asignado_a_nombre'])): ?>
-                    <span class="badge bg-info text-dark">
+                    <span class="badge-rol">
                       <i class="bi bi-person"></i> <?php echo escaparHtml($ticket['asignado_a_nombre']); ?>
                     </span>
                   <?php elseif (!empty($ticket['cerrado_por_nombre'])): ?>
-                    <span class="badge bg-success">
+                    <span class="badge-rol" style="background: color-mix(in srgb, #198754 12%, transparent); color: #0f5132;">
                       <i class="bi bi-check2"></i> <?php echo escaparHtml($ticket['cerrado_por_nombre']); ?>
                     </span>
                   <?php elseif (!empty($ticket['perit'])): ?>
-                    <span class="badge bg-light text-dark border" title="Histórico (pre-migración)">
+                    <span class="badge-rol" style="background: rgba(69,80,91,0.08); color: var(--default-color); opacity:0.75;" title="Histórico (pre-migración)">
                       <i class="bi bi-clock-history"></i> <?php echo escaparHtml($ticket['perit']); ?>
                     </span>
                   <?php else: ?>
@@ -549,21 +475,21 @@ function claseBadgeEstatus(string $estatus): string
                 <td class="text-center">
                   <div class="btn-group btn-group-sm" role="group">
                     <a href="admin.php?accion=imprimir&id=<?php echo (int) $ticket['id']; ?>"
-                       class="btn btn-outline-secondary btn-accion" title="Imprimir">
+                       class="btn-accion btn-accion-outline" title="Imprimir">
                       <i class="bi bi-printer"></i>
                     </a>
                     <?php if ($ticket['estatus'] !== 'C'): ?>
                     <a href="admin.php?accion=atender&id=<?php echo (int) $ticket['id']; ?>"
-                       class="btn btn-primary btn-accion" title="Atender">
+                       class="btn-accion btn-accion-primary" title="Atender">
                       <i class="bi bi-tools"></i> Atender
                     </a>
                     <a href="admin.php?accion=cerrar&id=<?php echo (int) $ticket['id']; ?>"
-                       class="btn btn-danger btn-accion" title="Cerrar">
+                       class="btn-accion btn-accion-danger" title="Cerrar">
                       <i class="bi bi-check-circle"></i> Cerrar
                     </a>
                     <?php else: ?>
                     <a href="admin.php?accion=imprimir&id=<?php echo (int) $ticket['id']; ?>"
-                       class="btn btn-outline-primary btn-accion" title="Ver / reimprimir">
+                       class="btn-accion btn-accion-primary" title="Ver / reimprimir">
                       <i class="bi bi-eye"></i> Ver
                     </a>
                     <?php endif; ?>
@@ -578,10 +504,18 @@ function claseBadgeEstatus(string $estatus): string
     </div>
   </div>
 
-  <!-- Bootstrap JS para el toggler del navbar y alertas -->
+  <!-- Overlay de "filtrando..." -->
+  <div class="filtrando-overlay" id="filtrandoOverlay">
+    <div class="spinner-border"></div>
+    <span>Filtrando...</span>
+  </div>
+
   <script src="assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+  <script src="assets/vendor/aos/aos.js"></script>
   <script>
-  // Cuando admin/jefe elige técnico del select, sincroniza el hidden perit con el nombre visible
+  AOS.init({ duration: 600, once: true, offset: 60 });
+
+  // Sincronizar perit (texto) con el select de técnico (admin/jefe)
   (function() {
     const sel = document.getElementById('tecnico_id');
     const peritHidden = document.getElementById('peritHidden');
@@ -593,6 +527,34 @@ function claseBadgeEstatus(string $estatus): string
       sel.addEventListener('change', syncPerit);
       syncPerit();
     }
+  })();
+
+  // Filtros reactivos: auto-submit con debounce
+  (function() {
+    const form = document.getElementById('formFiltros');
+    if (!form) return;
+    const overlay = document.getElementById('filtrandoOverlay');
+    const inputs = form.querySelectorAll('select, input[type="date"]');
+
+    let timer = null;
+    inputs.forEach(el => {
+      el.addEventListener('change', () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          if (overlay) overlay.classList.add('active');
+          form.submit();
+        }, 350);
+      });
+      if (el.tagName === 'INPUT') {
+        el.addEventListener('input', () => {
+          clearTimeout(timer);
+          timer = setTimeout(() => {
+            if (overlay) overlay.classList.add('active');
+            form.submit();
+          }, 600);
+        });
+      }
+    });
   })();
   </script>
 </body>
