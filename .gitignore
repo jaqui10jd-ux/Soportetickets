@@ -16,7 +16,7 @@ Thumbs.db
 
 # Dependencias (si se instalan por package manager)
 node_modules/
-vendor/
+/vendor/
 
 # Archivos de configuración local (no subir credenciales)
 # Descomentar si se crea un .env real:
