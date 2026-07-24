@@ -16,17 +16,21 @@ if ($id <= 0) {
 
 $ticket = obtenerTicketPorId($pdo, $id);
 
-// Al imprimir un ticket abierto se pasa automáticamente a "En atención"
-// y se asigna al usuario logueado (si lo hay).
-if ($ticket && $ticket['estatus'] === 'A' && $usuarioLogueado) {
-    actualizarEstatusTicket($pdo, $id, 'B', (int) $usuarioLogueado['id']);
-    $ticket['estatus']    = 'B';
-    $ticket['asignado_a'] = (int) $usuarioLogueado['id'];
-    // Refrescar el ticket para que asignado_a tenga el valor correcto
+// Al imprimir un ticket abierto se pasa automáticamente a "En atención".
+// Si hay usuario logueado y NO es Administrador, se le asigna el ticket
+// (es el ingeniero/jefe que lo tomó). El admin no toma tickets, solo asigna.
+if ($ticket && $ticket['estatus'] === 'A') {
+    $idAsignar = ($usuarioLogueado && $usuarioLogueado['rol_nombre'] !== 'Administrador')
+        ? (int) $usuarioLogueado['id']
+        : null;
+    actualizarEstatusTicket($pdo, $id, 'B', $idAsignar);
     $ticket = obtenerTicketPorId($pdo, $id);
 }
 
-// Resolver el nombre del técnico (preferimos FK; fallback a perit histórico)
+// Resolver el nombre del técnico que aparece en la firma:
+//   1. Si el ticket tiene asignado_a (FK), mostrar ese nombre.
+//   2. Si no, y el ticket está cerrado con perit histórico, mostrar perit (legacy).
+//   3. Si no, línea en blanco.
 $nombreTecnico = '';
 if ($ticket) {
     if (!empty($ticket['asignado_a'])) {
@@ -39,9 +43,6 @@ if ($ticket) {
         $nombreTecnico = $ticket['perit'];
     }
 }
-
-// Historial del ticket (solo se muestra en pantalla, no en impresión)
-$historial = $usuarioLogueado ? obtenerHistorialTicket($pdo, $id) : [];
 
 function textoEstatus(string $estatus): string
 {
@@ -62,18 +63,6 @@ function claseEstatus(string $estatus): string
         default => 'secondary',
     };
 }
-
-function textoAccionHistorial(string $accion): string
-{
-    return match ($accion) {
-        'creado'      => 'Creado',
-        'asignado'    => 'Asignado',
-        'en_atencion' => 'En atención',
-        'cerrado'     => 'Cerrado',
-        default       => ucfirst($accion),
-    };
-}
-
 ?><!DOCTYPE html>
 <html lang="es">
 
@@ -82,206 +71,278 @@ function textoAccionHistorial(string $accion): string
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Ticket de Soporte Técnico - ISSEMyM</title>
 
-  <!-- Bootstrap básico -->
   <link href="assets/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
-  <link href="assets/vendor/bootstrap-icons/bootstrap-icons.css" rel="stylesheet">
 
   <style>
     body {
-      background: #f8f9fa;
       font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      padding: 20px;
+      color: #333;
+      line-height: 1.5;
+      background: #f8f9fa;
     }
 
     .ticket-container {
-      max-width: 800px;
-      margin: 30px auto;
+      max-width: 680px;
+      margin: 0 auto;
       background: #fff;
-      padding: 40px;
-      border: 1px solid #dee2e6;
-      box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
+      border: 1px dashed #bbb;
+      border-radius: 8px;
+      padding: 25px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.05);
     }
 
-    .ticket-header {
-      text-align: center;
-      border-bottom: 2px solid #149ddd;
-      padding-bottom: 15px;
-      margin-bottom: 25px;
+    /* Cabecera: título a la izquierda, logo a la derecha */
+    .header-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 20px;
     }
-
-    .ticket-header img {
-      max-height: 60px;
-      margin-bottom: 10px;
+    .header-table td {
+      vertical-align: middle;
+      border: none;
+      padding: 0;
     }
-
-    .ticket-title {
-      color: #149ddd;
-      font-weight: 700;
-      margin-bottom: 5px;
+    .header-title h1 {
+      font-size: 20px;
+      color: #1a365d;
+      margin: 0 0 4px 0;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
     }
-
-    .table th {
-      width: 35%;
-      background: #f1f5f9;
+    .header-title h2 {
+      font-size: 13px;
+      color: #f25d27;
+      margin: 0;
       font-weight: 600;
     }
+    .logo-reporte {
+      max-width: 140px;
+      height: auto;
+      display: block;
+      margin-left: auto;
+    }
 
-    .firma {
-      border-top: 1px solid #000;
-      margin-top: 90px;
-      padding-top: 10px;
+    /* Grid de información */
+    .info-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 20px;
+    }
+    .info-table td {
+      padding: 8px 10px;
+      border-bottom: 1px solid #f0f0f0;
+      font-size: 12.5px;
+    }
+    .label {
+      font-weight: bold;
+      color: #4a5568;
+      background-color: #fafbfc;
+      width: 20%;
+    }
+    .valor {
+      color: #2d3748;
+      width: 30%;
+    }
+
+    /* Secciones de bloques de texto */
+    .seccion-titulo {
+      font-size: 11px;
+      font-weight: bold;
+      text-transform: uppercase;
+      color: #4a5568;
+      margin: 15px 0 6px 0;
+      letter-spacing: 0.5px;
+    }
+    .problema-box {
+      background-color: #fffaf0;
+      border-left: 4px solid #f25d27;
+      padding: 12px 15px;
+      font-size: 13px;
+      border-radius: 0 4px 4px 0;
+      margin-bottom: 15px;
+      min-height: 40px;
+    }
+
+    /* Espacio para comentarios del técnico */
+    .comentarios-box {
+      border: 1px dashed #cbd5e0;
+      border-radius: 4px;
+      min-height: 60px;
+      background-color: #fff;
+      margin-bottom: 25px;
+      padding: 10px 14px;
+      font-size: 12.5px;
+      color: #2d3748;
+      white-space: pre-wrap;
+    }
+    .comentarios-box.vacio {
+      padding: 0;
+      min-height: 60px;
+    }
+
+    /* Firmas */
+    .firmas-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 45px;
+    }
+    .firmas-table td {
+      width: 50%;
+      text-align: center;
+      border: none;
+      padding: 0 25px;
+    }
+    .linea-firma {
+      border-top: 1.5px solid #a0aec0;
+      padding-top: 6px;
+      font-size: 11.5px;
+      font-weight: bold;
+      color: #4a5568;
+    }
+    .subtitulo-firma {
+      font-size: 10px;
+      color: #718096;
+      margin-top: 2px;
+    }
+    .nombre-tecnico {
+      font-size: 12.5px;
+      color: #2d3748;
+      margin-bottom: 6px;
+      min-height: 18px;
+    }
+
+    /* Barra de estatus + acciones (solo en pantalla, no en impresión) */
+    .acciones-reporte {
+      max-width: 680px;
+      margin: 20px auto 0;
       text-align: center;
     }
-
-    .firma p {
-      margin-bottom: 4px;
+    .acciones-reporte .btn {
+      border-radius: 50px;
+      padding: 8px 24px;
     }
-
-    .historial-panel { margin-top: 30px; padding-top: 20px; border-top: 1px dashed #ccc; }
-    .historial-panel h6 { color: #149ddd; font-weight: 600; }
-    .timeline-item { padding-left: 1.25rem; position: relative; margin-bottom: 0.9rem; }
-    .timeline-item::before {
-      content: ''; position: absolute; left: 0; top: 6px;
-      width: 10px; height: 10px; border-radius: 50%;
-      background: #149ddd;
-    }
-    .timeline-item::after {
-      content: ''; position: absolute; left: 4px; top: 18px; bottom: -14px;
-      width: 2px; background: #e0e0e0;
-    }
-    .timeline-item:last-child::after { display: none; }
-    .timeline-accion { font-weight: 600; color: #333; }
-    .timeline-meta { font-size: 0.85rem; color: #6c757d; }
 
     @media print {
-      body { background: #fff; }
+      body { padding: 0; background: #fff; }
+      .ticket-container { border: 1px dashed #777; padding: 15px; box-shadow: none; }
       .no-print { display: none !important; }
-      .ticket-container { border: none; box-shadow: none; margin: 0; padding: 10px 0; }
-      .historial-panel { display: none !important; }
+      .acciones-reporte { display: none !important; }
+      .problema-box { background-color: #fffaf0 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .info-table td.label { background-color: #fafbfc !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
       a { text-decoration: none !important; color: #000 !important; }
     }
   </style>
 </head>
 
 <body>
-  <div class="container ticket-container">
-    <div class="ticket-header">
-      <img src="assets/img/issemymlogo.png" alt="Logo ISSEMyM" onerror="this.style.display='none'">
-      <h2 class="ticket-title">Ticket de Soporte Técnico</h2>
-      <p class="mb-0 text-muted">Centro Médico ISSEMyM</p>
+  <?php if (!$ticket): ?>
+    <div class="ticket-container">
+      <div class="alert alert-warning" role="alert">Ticket no encontrado.</div>
     </div>
+    <div class="acciones-reporte no-print">
+      <a href="admin.php" class="btn btn-outline-secondary">Volver al panel</a>
+      <a href="index.php" class="btn btn-outline-primary ms-2">Volver al inicio</a>
+    </div>
+  <?php else: ?>
+    <?php
+      $fecha = strtotime($ticket['fecha'])
+        ? date('d/m/Y H:i', strtotime($ticket['fecha']))
+        : escaparHtml($ticket['fecha']);
+      $estatusTexto = textoEstatus($ticket['estatus']);
+      $estatusClase = claseEstatus($ticket['estatus']);
+      $tieneComent = !empty($ticket['coment']);
+    ?>
+    <div class="ticket-container">
 
-    <?php if (!$ticket): ?>
-      <div class="alert alert-warning" role="alert">
-        Ticket no encontrado.
-      </div>
-
-      <div class="mt-4 text-center no-print">
-        <a href="admin.php" class="btn btn-outline-secondary">Volver al panel</a>
-        <a href="index.php" class="btn btn-outline-primary ms-2">Volver al inicio</a>
-      </div>
-    <?php else: ?>
-      <?php
-        $fecha = strtotime($ticket['fecha'])
-          ? date('d/m/Y H:i', strtotime($ticket['fecha']))
-          : escaparHtml($ticket['fecha']);
-        $estatusTexto = textoEstatus($ticket['estatus']);
-        $estatusClase = claseEstatus($ticket['estatus']);
-      ?>
-      <table class="table table-bordered">
-        <tbody>
-          <tr>
-            <th>Fecha</th>
-            <td><?php echo escaparHtml($fecha); ?></td>
-          </tr>
-          <tr>
-            <th>No. Reporte</th>
-            <td><?php echo escaparHtml((string)$ticket['id']); ?></td>
-          </tr>
-          <tr>
-            <th>Solicitante</th>
-            <td><?php echo escaparHtml($ticket['tsol']); ?></td>
-          </tr>
-          <tr>
-            <th>Extensión</th>
-            <td><?php echo escaparHtml($ticket['text']); ?></td>
-          </tr>
-          <tr>
-            <th>Área</th>
-            <td><?php echo escaparHtml($ticket['tarea']); ?></td>
-          </tr>
-          <tr>
-            <th>Piso</th>
-            <td><?php echo escaparHtml($ticket['tpiso']); ?></td>
-          </tr>
-          <tr>
-            <th>Descripción del Problema</th>
-            <td><?php echo nl2br(escaparHtml($ticket['tpro'])); ?></td>
-          </tr>
-          <?php if ($ticket['estatus'] === 'C'): ?>
-          <tr>
-            <th>Comentarios / Diagnóstico</th>
-            <td><?php echo nl2br(escaparHtml($ticket['coment'])); ?></td>
-          </tr>
-          <?php endif; ?>
-          <tr>
-            <th>Estatus</th>
-            <td>
-              <span class="badge bg-<?php echo escaparHtml($estatusClase); ?>">
-                <?php echo escaparHtml($estatusTexto); ?>
-              </span>
-            </td>
-          </tr>
-        </tbody>
+      <!-- CABECERA PRINCIPAL -->
+      <table class="header-table">
+        <tr>
+          <td class="header-title">
+            <h1>Ticket de Soporte</h1>
+            <h2>Departamento de informática</h2>
+          </td>
+          <td>
+            <img class="logo-reporte" src="assets/img/issemymlogo.png" alt="Logo ISSEMyM"
+                 onerror="this.style.display='none'">
+          </td>
+        </tr>
       </table>
 
-      <div class="row mt-5">
-        <div class="col-6">
-          <div class="firma">
-            <p class="fw-bold mb-0">Firma del Solicitante</p>
-            <p class="small text-muted"><?php echo escaparHtml($ticket['tsol']); ?></p>
-          </div>
-        </div>
-        <div class="col-6">
-          <div class="firma">
-            <p class="fw-bold mb-0">Firma del Técnico</p>
-            <p class="small text-muted">
-              <?php echo $nombreTecnico !== '' ? escaparHtml($nombreTecnico) : '________________________'; ?>
-            </p>
-          </div>
-        </div>
+      <!-- DETALLES DEL TICKET -->
+      <table class="info-table">
+        <tr>
+          <td class="label">Fecha:</td>
+          <td class="valor"><?php echo escaparHtml($fecha); ?></td>
+          <td class="label">No. Reporte:</td>
+          <td class="valor"><?php echo escaparHtml((string)$ticket['id']); ?></td>
+        </tr>
+        <tr>
+          <td class="label">Solicitante:</td>
+          <td class="valor"><?php echo escaparHtml($ticket['tsol']); ?></td>
+          <td class="label">Extensión:</td>
+          <td class="valor"><?php echo escaparHtml($ticket['text']); ?></td>
+        </tr>
+        <tr>
+          <td class="label">Área:</td>
+          <td class="valor"><?php echo escaparHtml($ticket['tarea']); ?></td>
+          <td class="label">Piso:</td>
+          <td class="valor"><?php echo escaparHtml($ticket['tpiso']); ?></td>
+        </tr>
+        <tr>
+          <td class="label">Estatus:</td>
+          <td class="valor">
+            <span class="badge bg-<?php echo escaparHtml($estatusClase); ?>">
+              <?php echo escaparHtml($estatusTexto); ?>
+            </span>
+          </td>
+          <td class="label">Atendió:</td>
+          <td class="valor">
+            <?php echo $nombreTecnico !== '' ? escaparHtml($nombreTecnico) : '<span class="text-muted">Sin asignar</span>'; ?>
+          </td>
+        </tr>
+      </table>
+
+      <!-- DESCRIPCIÓN DEL PROBLEMA -->
+      <div class="seccion-titulo">Descripción del Problema</div>
+      <div class="problema-box">
+        <?php echo nl2br(escaparHtml($ticket['tpro'])); ?>
       </div>
 
-      <?php if (!empty($historial)): ?>
-      <div class="historial-panel no-print">
-        <h6><i class="bi bi-clock-history"></i> Historial del ticket</h6>
-        <?php foreach ($historial as $h): ?>
-          <div class="timeline-item">
-            <div class="timeline-accion">
-              <?php echo escaparHtml(textoAccionHistorial($h['accion'])); ?>
-              <?php if (!empty($h['usuario_nombre'])): ?>
-                <span class="text-muted fw-normal">— <?php echo escaparHtml($h['usuario_nombre']); ?></span>
-              <?php endif; ?>
-            </div>
-            <?php if (!empty($h['comentario'])): ?>
-              <div class="small text-muted"><?php echo escaparHtml($h['comentario']); ?></div>
-            <?php endif; ?>
-            <div class="timeline-meta">
-              <?php echo escaparHtml(date('d/m/Y H:i', strtotime($h['fecha']))); ?>
-            </div>
-          </div>
-        <?php endforeach; ?>
-      </div>
+      <!-- COMENTARIOS / DIAGNÓSTICO -->
+      <div class="seccion-titulo">Notas de Diagnóstico / Comentarios del Servicio</div>
+      <?php if ($tieneComent): ?>
+        <div class="comentarios-box"><?php echo nl2br(escaparHtml($ticket['coment'])); ?></div>
+      <?php else: ?>
+        <div class="comentarios-box vacio"></div>
       <?php endif; ?>
 
-      <div class="mt-4 text-center no-print">
-        <button type="button" class="btn btn-primary" onclick="window.print()">
-          <i class="bi bi-printer"></i> Imprimir
-        </button>
-        <a href="admin.php" class="btn btn-outline-secondary ms-2">Volver al panel</a>
-        <a href="index.php" class="btn btn-outline-primary ms-2">Volver al inicio</a>
-      </div>
-    <?php endif; ?>
-  </div>
+      <!-- SECCIÓN DE FIRMAS -->
+      <table class="firmas-table">
+        <tr>
+          <td>
+            <div class="nombre-tecnico"><?php echo escaparHtml($ticket['tsol']); ?></div>
+            <div class="linea-firma">Firma del Solicitante</div>
+            <div class="subtitulo-firma">Conformidad de Atención</div>
+          </td>
+          <td>
+            <div class="nombre-tecnico">
+              <?php echo $nombreTecnico !== '' ? escaparHtml($nombreTecnico) : ''; ?>
+            </div>
+            <div class="linea-firma">Firma del Técnico</div>
+            <div class="subtitulo-firma">Responsable del Servicio</div>
+          </td>
+        </tr>
+      </table>
+
+    </div>
+
+    <div class="acciones-reporte no-print">
+      <button type="button" class="btn btn-primary" onclick="window.print()">Imprimir</button>
+      <a href="admin.php" class="btn btn-outline-secondary ms-2">Volver al panel</a>
+      <a href="index.php" class="btn btn-outline-primary ms-2">Volver al inicio</a>
+    </div>
+  <?php endif; ?>
 </body>
 
 </html>

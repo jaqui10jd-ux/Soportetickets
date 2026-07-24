@@ -73,33 +73,43 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $password = isset($_POST['pass']) ? $_POST['pass'] : '';
 
     if ($usuario === '' || $password === '') {
-        $error = 'Captura usuario y contraseña.';
-    } else {
-        $res = autenticarConBD($usuario, $password);
+        header('Location: index.php?login_error=' . urlencode('Captura usuario y contraseña.') . '#about');
+        exit;
+    }
 
-        if ($res === true) {
+    $res = autenticarConBD($usuario, $password);
+
+    if ($res === true) {
+        header('Location: admin.php');
+        exit;
+    }
+
+    if ($res === null) {
+        // Fallback defensivo: la migración aún no se aplica. Se acepta
+        // admin/admin123 hardcoded para no bloquear el acceso.
+        if ($usuario === 'admin' && $password === 'admin123') {
+            $_SESSION['autenticado']     = true;
+            $_SESSION['usuario_id']      = 0;
+            $_SESSION['usuario']         = 'admin';
+            $_SESSION['nombre_completo'] = 'Administrador';
+            $_SESSION['rol_id']          = 0;
+            $_SESSION['rol_nombre']      = 'Administrador';
             header('Location: admin.php');
             exit;
         }
-
-        if ($res === null) {
-            // Fallback defensivo: la migración aún no se aplica. Se acepta
-            // admin/admin123 hardcoded para no bloquear el acceso.
-            if ($usuario === 'admin' && $password === 'admin123') {
-                $_SESSION['autenticado']     = true;
-                $_SESSION['usuario_id']      = 0;
-                $_SESSION['usuario']         = 'admin';
-                $_SESSION['nombre_completo'] = 'Administrador';
-                $_SESSION['rol_id']          = 0;
-                $_SESSION['rol_nombre']      = 'Administrador';
-                header('Location: admin.php');
-                exit;
-            }
-            $error = 'Usuario o contraseña incorrectos.';
-        } else {
-            $error = 'Usuario o contraseña incorrectos.';
-        }
+        header('Location: index.php?login_error=' . urlencode('Usuario o contraseña incorrectos.') . '#about');
+        exit;
     }
+
+    header('Location: index.php?login_error=' . urlencode('Usuario o contraseña incorrectos.') . '#about');
+    exit;
+}
+
+// Si llegamos aquí por GET (no POST), redirigir al index — el login se hace
+// desde la card de la sección #about del index.php.
+if ($_SERVER['REQUEST_METHOD'] === 'GET') {
+    header('Location: index.php#about');
+    exit;
 }
 ?>
 <!DOCTYPE html>

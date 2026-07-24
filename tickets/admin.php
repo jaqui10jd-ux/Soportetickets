@@ -47,6 +47,27 @@ unset($_SESSION['error_auth']);
 // Manejo de acciones POST (cerrar ticket)
 if ($metodo === 'POST') {
     if ($accion === 'cerrar' && $id > 0) {
+        // El Administrador no cierra tickets; solo el ingeniero/jefe que lo tomó.
+        if ($usuario['rol_nombre'] === 'Administrador') {
+            $_SESSION['error_auth'] = 'Los administradores no cierran tickets. Asigna el ticket a un ingeniero desde la sección de asignación.';
+            header('Location: admin.php');
+            exit;
+        }
+
+        // Si el ticket ya tiene un dueño (asignado_a), solo él puede cerrarlo.
+        $ticketPrevio = obtenerTicketPorId($pdoLocal, $id);
+        if ($ticketPrevio && empty($ticketPrevio['asignado_a'])) {
+            $_SESSION['error_auth'] = 'Primero atiende el ticket para tomarlo; luego podrás cerrarlo.';
+            header('Location: admin.php');
+            exit;
+        }
+        if ($ticketPrevio && (int) $ticketPrevio['asignado_a'] !== (int) $usuario['id']) {
+            $dueno = obtenerNombreUsuario($pdoLocal, (int) $ticketPrevio['asignado_a']);
+            $_SESSION['error_auth'] = 'Este ticket lo tomó ' . $dueno . '. Solo él/ella puede cerrarlo.';
+            header('Location: admin.php');
+            exit;
+        }
+
         $tecnicoId = isset($_POST['tecnico_id']) ? (int) $_POST['tecnico_id'] : 0;
         $perit     = isset($_POST['perit'])     ? trim($_POST['perit'])    : '';
         $coment    = isset($_POST['coment'])    ? trim($_POST['coment'])   : '';
@@ -57,10 +78,10 @@ if ($metodo === 'POST') {
             exit;
         }
 
-        if (!$esAdmin) {
-            $tecnicoId = (int) $usuario['id'];
-            $perit = $usuario['nombre_completo'];
-        }
+        // El dueño del ticket es quien cierra — forzamos que el técnico
+        // registrado sea el usuario actual (no se puede cerrar a nombre de otro).
+        $tecnicoId = (int) $usuario['id'];
+        $perit = $usuario['nombre_completo'];
 
         cerrarTicket($pdoLocal, $id, $perit, $coment, $tecnicoId);
         header('Location: admin.php');
@@ -71,6 +92,23 @@ if ($metodo === 'POST') {
 // Manejo de acciones GET
 if ($metodo === 'GET') {
     if ($accion === 'atender' && $id > 0) {
+        // Solo Ingeniero y Jefe de Informática pueden atender. El Administrador no.
+        if ($usuario['rol_nombre'] === 'Administrador') {
+            $_SESSION['error_auth'] = 'Los administradores no pueden atender tickets. Usa la sección de asignación para asignarlo a un ingeniero.';
+            header('Location: admin.php');
+            exit;
+        }
+
+        // Si el ticket ya tiene dueño, no se puede "atender" de nuevo.
+        $ticketPrevio = obtenerTicketPorId($pdoLocal, $id);
+        if ($ticketPrevio && !empty($ticketPrevio['asignado_a'])
+            && (int) $ticketPrevio['asignado_a'] !== (int) $usuario['id']) {
+            $dueno = obtenerNombreUsuario($pdoLocal, (int) $ticketPrevio['asignado_a']);
+            $_SESSION['error_auth'] = 'Este ticket ya lo tomó ' . $dueno . '. Solo él/ella puede trabajarlo.';
+            header('Location: admin.php');
+            exit;
+        }
+
         actualizarEstatusTicket($pdoLocal, $id, 'B', (int) $usuario['id']);
         header('Location: reporte.php?id=' . $id);
         exit;
@@ -79,6 +117,30 @@ if ($metodo === 'GET') {
     if ($accion === 'imprimir' && $id > 0) {
         header('Location: reporte.php?id=' . $id);
         exit;
+    }
+
+    if ($accion === 'cerrar' && $id > 0) {
+        // El Administrador no ve el formulario de cierre.
+        if ($usuario['rol_nombre'] === 'Administrador') {
+            $_SESSION['error_auth'] = 'Los administradores no cierran tickets.';
+            header('Location: admin.php');
+            exit;
+        }
+
+        $ticketPrevio = obtenerTicketPorId($pdoLocal, $id);
+        // Si el ticket no tiene dueño, hay que atenderlo primero.
+        if ($ticketPrevio && empty($ticketPrevio['asignado_a'])) {
+            $_SESSION['error_auth'] = 'Primero atiende el ticket para tomarlo; luego podrás cerrarlo.';
+            header('Location: admin.php');
+            exit;
+        }
+        // Si el ticket tiene dueño y no es el usuario actual, bloquear.
+        if ($ticketPrevio && (int) $ticketPrevio['asignado_a'] !== (int) $usuario['id']) {
+            $dueno = obtenerNombreUsuario($pdoLocal, (int) $ticketPrevio['asignado_a']);
+            $_SESSION['error_auth'] = 'Este ticket lo tomó ' . $dueno . '. Solo él/ella puede cerrarlo.';
+            header('Location: admin.php');
+            exit;
+        }
     }
 }
 
@@ -350,31 +412,18 @@ function textoEstatus(string $estatus): string
           <div class="close-body">
             <form method="post" action="admin.php?accion=cerrar&id=<?php echo escaparHtml((string)$ticketCerrar['id']); ?>">
               <div class="mb-3">
-                <label for="tecnico_id" class="form-label">Técnico que atendió</label>
-                <select class="form-select" id="tecnico_id" name="tecnico_id" required
-                        <?php echo $esAdmin ? '' : 'disabled'; ?>>
-                  <option value="" selected disabled>Seleccione un técnico</option>
-                  <?php foreach ($tecnicos as $t): ?>
-                  <option value="<?php echo (int) $t['id']; ?>"
-                    <?php echo !$esAdmin && (int) $t['id'] === (int) $usuario['id'] ? 'selected' : ''; ?>>
-                    <?php echo escaparHtml($t['nombre_completo']); ?>
-                  </option>
-                  <?php endforeach; ?>
-                </select>
-                <?php if (empty($tecnicos)): ?>
-                  <div class="form-text text-danger">
-                    No hay técnicos registrados. Crea usuarios con rol Ingeniero desde la sección Usuarios.
-                  </div>
-                <?php endif; ?>
-                <?php if (!$esAdmin): ?>
-                  <input type="hidden" name="tecnico_id" value="<?php echo (int) $usuario['id']; ?>">
-                  <input type="hidden" name="perit" value="<?php echo escaparHtml($usuario['nombre_completo']); ?>">
-                  <div class="form-text">
-                    <i class="bi bi-info-circle"></i> Como ingeniero, el cierre se registrará a tu nombre.
-                  </div>
-                <?php else: ?>
-                  <input type="hidden" name="perit" id="peritHidden" value="">
-                <?php endif; ?>
+                <label class="form-label">Técnico que cierra</label>
+                <div class="form-control bg-light" readonly>
+                  <i class="bi bi-person-check"></i>
+                  <?php echo escaparHtml($usuario['nombre_completo']); ?>
+                  <small class="text-muted">(tú)</small>
+                </div>
+                <input type="hidden" name="tecnico_id" value="<?php echo (int) $usuario['id']; ?>">
+                <input type="hidden" name="perit" value="<?php echo escaparHtml($usuario['nombre_completo']); ?>">
+                <div class="form-text">
+                  <i class="bi bi-info-circle"></i>
+                  Tomaste este ticket, por eso se cierra a tu nombre. Solo tú puedes cerrarlo.
+                </div>
               </div>
               <div class="mb-3">
                 <label for="coment" class="form-label">Comentarios de cierre</label>
@@ -475,22 +524,35 @@ function textoEstatus(string $estatus): string
                 <td class="text-center">
                   <div class="btn-group btn-group-sm" role="group">
                     <a href="admin.php?accion=imprimir&id=<?php echo (int) $ticket['id']; ?>"
-                       class="btn-accion btn-accion-outline" title="Imprimir">
+                       class="btn-accion btn-accion-outline" title="Imprimir / Ver">
                       <i class="bi bi-printer"></i>
                     </a>
-                    <?php if ($ticket['estatus'] !== 'C'): ?>
+                    <?php
+                      // ¿Puede atender? Solo Ingeniero y Jefe. Se puede atender si:
+                      //   * El ticket está Abierto (A) sin dueño, o
+                      //   * El ticket está En atención (B) pero sin dueño (legacy,
+                      //     pre-migración). En ese caso, "atender" = tomar el ticket.
+                      $puedeAtender = $usuario['rol_nombre'] !== 'Administrador'
+                          && in_array($ticket['estatus'], ['A', 'B'], true)
+                          && empty($ticket['asignado_a']);
+                      // ¿Puede cerrar? Solo el dueño del ticket cuando ya está
+                      // En atención (B) y es mío. El flujo es: Atender → Cerrar.
+                      $esDueno = !empty($ticket['asignado_a'])
+                          && (int) $ticket['asignado_a'] === (int) $usuario['id'];
+                      $puedeCerrar = $usuario['rol_nombre'] !== 'Administrador'
+                          && $ticket['estatus'] === 'B'
+                          && $esDueno;
+                    ?>
+                    <?php if ($puedeAtender): ?>
                     <a href="admin.php?accion=atender&id=<?php echo (int) $ticket['id']; ?>"
-                       class="btn-accion btn-accion-primary" title="Atender">
+                       class="btn-accion btn-accion-primary" title="Atender (toma el ticket)">
                       <i class="bi bi-tools"></i> Atender
                     </a>
+                    <?php endif; ?>
+                    <?php if ($puedeCerrar): ?>
                     <a href="admin.php?accion=cerrar&id=<?php echo (int) $ticket['id']; ?>"
-                       class="btn-accion btn-accion-danger" title="Cerrar">
+                       class="btn-accion btn-accion-danger" title="Cerrar ticket">
                       <i class="bi bi-check-circle"></i> Cerrar
-                    </a>
-                    <?php else: ?>
-                    <a href="admin.php?accion=imprimir&id=<?php echo (int) $ticket['id']; ?>"
-                       class="btn-accion btn-accion-primary" title="Ver / reimprimir">
-                      <i class="bi bi-eye"></i> Ver
                     </a>
                     <?php endif; ?>
                   </div>
@@ -514,20 +576,6 @@ function textoEstatus(string $estatus): string
   <script src="assets/vendor/aos/aos.js"></script>
   <script>
   AOS.init({ duration: 600, once: true, offset: 60 });
-
-  // Sincronizar perit (texto) con el select de técnico (admin/jefe)
-  (function() {
-    const sel = document.getElementById('tecnico_id');
-    const peritHidden = document.getElementById('peritHidden');
-    if (sel && peritHidden) {
-      function syncPerit() {
-        const opt = sel.options[sel.selectedIndex];
-        peritHidden.value = opt ? opt.text : '';
-      }
-      sel.addEventListener('change', syncPerit);
-      syncPerit();
-    }
-  })();
 
   // Filtros reactivos: auto-submit con debounce
   (function() {

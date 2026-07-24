@@ -149,10 +149,18 @@ if (isset($_SESSION['mensaje'])) {
               <h2 class="login-title">Soporte Técnico</h2>
               <p class="login-subtitle">Ingresa tus credenciales para acceder</p>
 
+              <?php if (isset($_GET['login_error']) && $_GET['login_error'] !== ''): ?>
+                <div class="alert alert-danger" role="alert"
+                     style="margin-bottom: 1rem; padding: 0.6rem 1rem; font-size: 0.9rem; border-radius: 8px;">
+                  <i class="bi bi-exclamation-triangle"></i>
+                  <?php echo htmlspecialchars($_GET['login_error'], ENT_QUOTES, 'UTF-8'); ?>
+                </div>
+              <?php endif; ?>
+
               <form action="login.php" method="post" class="login-form">
                 <div class="form-group">
                   <label for="usu">Usuario</label>
-                  <input type="text" id="usu" name="usu" placeholder="Nombre de usuario" required>
+                  <input type="text" id="usu" name="usu" placeholder="Nombre de usuario" required autofocus>
                 </div>
 
                 <div class="form-group">

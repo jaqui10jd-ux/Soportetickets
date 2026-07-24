@@ -180,14 +180,24 @@ function actualizarEstatusTicket(PDO $pdo, int $id, string $estatus, ?int $usuar
     $stmtPrev->execute([$id]);
     $estatusPrevio = $stmtPrev->fetchColumn();
 
-    if ($estatus === 'B' && $estatusPrevio === 'A' && $usuario_id !== null) {
-        // Asignación al pasar a En atención
+    // Si pasamos a B y el ticket no tiene dueño (asignado_a NULL), se lo
+    // asignamos al usuario actual. Cubre tanto A→B (flujo normal) como
+    // B huérfano→B con dueño (tickets pre-migración que estaban En atención
+    // sin ingeniero asignado).
+    $stmtAsig = $pdo->prepare("SELECT asignado_a FROM tickets_soporte WHERE id = ?");
+    $stmtAsig->execute([$id]);
+    $asignadoActual = $stmtAsig->fetchColumn();
+
+    if ($estatus === 'B' && $usuario_id !== null && empty($asignadoActual)) {
+        $esNuevaAsignacion = ($estatusPrevio === 'A' || $estatusPrevio === 'B');
         $sql = "UPDATE tickets_soporte
                 SET estatus = ?, asignado_a = ?
                 WHERE id = ?";
         $stmt = $pdo->prepare($sql);
         $stmt->execute([$estatus, $usuario_id, $id]);
-        registrarHistorial($pdo, $id, $usuario_id, 'asignado', $comentario);
+        if ($esNuevaAsignacion) {
+            registrarHistorial($pdo, $id, $usuario_id, 'asignado', $comentario);
+        }
         registrarHistorial($pdo, $id, $usuario_id, 'en_atencion', $comentario);
     } else {
         $sql = "UPDATE tickets_soporte SET estatus = ? WHERE id = ?";
