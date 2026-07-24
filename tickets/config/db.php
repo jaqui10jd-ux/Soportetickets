@@ -18,7 +18,7 @@
 define('DB_HOST', 'localhost');      // Servidor de base de datos
 define('DB_NAME', 'ticket');         // Nombre de la base de datos
 define('DB_USER', 'root');           // Usuario de MySQL/MariaDB
-define('DB_PASS', '');           // Contraseña del usuario
+define('DB_PASS', '');               // Contraseña del usuario
 define('DB_CHARSET', 'utf8mb4');     // Juego de caracteres
 
 // DSN para PDO (MySQL/MariaDB)
@@ -33,7 +33,13 @@ $dsn = sprintf(
 $options = [
     PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION, // Lanzar excepciones ante errores
     PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,       // Devolver arrays asociativos por defecto
-    PDO::ATTR_EMULATE_PREPARES   => false,                  // Usar sentencias preparadas nativas
+    // IMPORTANTE: dejar EMULATE_PREPARES en true.
+    // La tabla legacy `tickets_soporte` y sus columnas perit/coment tienen
+    // collation utf8mb3_spanish_ci, pero la conexión es utf8mb4. Con native
+    // prepares, MySQL 8 lanza "Conversion from collation ... impossible" al
+    // bindear strings a esas columnas. Emular prepares en PHP evita ese
+    // check estricto sin tocar el esquema de la BD.
+    PDO::ATTR_EMULATE_PREPARES   => true,
 ];
 
 try {
