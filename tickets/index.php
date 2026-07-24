@@ -99,7 +99,6 @@ if (isset($_SESSION['mensaje'])) {
                   <li><a href="#hero"><i class="bi bi-house navicon"></i><span>Inicio</span></a></li>
                   <li><a href="#about"><i class="bi bi-person navicon"></i><span>Administración</span></a></li>
                   <li><a href="#contact"><i class="bi bi-envelope navicon"></i><span>Generar ticket</span></a></li>
-                  <li><a href="#resume"><i class="bi bi-file-earmark-text navicon"></i><span>Tickets pendientes</span></a></li>
                 </ul>
               </nav>
 
@@ -272,62 +271,6 @@ if (isset($_SESSION['mensaje'])) {
                 </div>
 
               </section><!-- /tickets Section -->
-            <!-- Tickets pendientes -->
-              <section id="resume" class="contact section">
-
-                <!-- Section Title -->
-                <div class="table-container light-background">
-              <h2 class="table-title">Tickets pendientes</h2>
-            <table class="custom-table">
-              <thead>
-                <tr>
-                  <th>Solicitante</th>
-                  <th>Extensión</th>
-                  <th>Piso</th>
-                  <th>Area</th>
-                  <th>Problema</th>
-                  <th>Fecha</th>
-                  <th>  </th>
-                  <th>  </th>
-                </tr>
-              </thead>
-              <tbody>
-                <?php
-                $tickets = obtenerTicketsPorEstatus($pdo, 'A');
-                if (count($tickets) > 0):
-                  foreach ($tickets as $ticket):
-                ?>
-                <tr>
-                  <td><?php echo escaparHtml($ticket['tsol']); ?></td>
-                  <td><?php echo escaparHtml($ticket['text']); ?></td>
-                  <td><?php echo escaparHtml($ticket['tpiso']); ?></td>
-                  <td><?php echo escaparHtml($ticket['tarea']); ?></td>
-                  <td><?php echo escaparHtml($ticket['tpro']); ?></td>
-                  <td><?php echo escaparHtml($ticket['fecha']); ?></td>
-                  <td>
-                    <button type="button"
-                      class="btn btn-primary"
-                      onclick="imprimirFila(this)"
-                      style="color: var(--contrast-color); background: var(--accent-color); border: 0; padding: 10px 30px; transition: 0.4s; border-radius: 50px;">
-                      Imprimir ticket
-                    </button>
-                  </td>
-                </tr>
-                <?php
-                  endforeach;
-                else:
-                ?>
-                <tr>
-                  <td colspan="8" class="text-center">No hay tickets pendientes.</td>
-                </tr>
-                <?php endif; ?>
-              </tbody>
-            </table>
-          </div>
-
-
-
-    </section><!-- /pendientes Section -->
 
 
     <footer id="footer" class="footer position-relative light-background">

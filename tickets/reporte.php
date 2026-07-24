@@ -44,25 +44,6 @@ if ($ticket) {
     }
 }
 
-function textoEstatus(string $estatus): string
-{
-    return match ($estatus) {
-        'A' => 'Abierto',
-        'B' => 'En atención',
-        'C' => 'Cerrado',
-        default => $estatus,
-    };
-}
-
-function claseEstatus(string $estatus): string
-{
-    return match ($estatus) {
-        'A' => 'warning text-dark',
-        'B' => 'info',
-        'C' => 'success',
-        default => 'secondary',
-    };
-}
 ?><!DOCTYPE html>
 <html lang="es">
 
@@ -249,8 +230,6 @@ function claseEstatus(string $estatus): string
       $fecha = strtotime($ticket['fecha'])
         ? date('d/m/Y H:i', strtotime($ticket['fecha']))
         : escaparHtml($ticket['fecha']);
-      $estatusTexto = textoEstatus($ticket['estatus']);
-      $estatusClase = claseEstatus($ticket['estatus']);
       $tieneComent = !empty($ticket['coment']);
     ?>
     <div class="ticket-container">
@@ -290,14 +269,8 @@ function claseEstatus(string $estatus): string
           <td class="valor"><?php echo escaparHtml($ticket['tpiso']); ?></td>
         </tr>
         <tr>
-          <td class="label">Estatus:</td>
-          <td class="valor">
-            <span class="badge bg-<?php echo escaparHtml($estatusClase); ?>">
-              <?php echo escaparHtml($estatusTexto); ?>
-            </span>
-          </td>
           <td class="label">Atendió:</td>
-          <td class="valor">
+          <td class="valor" colspan="3">
             <?php echo $nombreTecnico !== '' ? escaparHtml($nombreTecnico) : '<span class="text-muted">Sin asignar</span>'; ?>
           </td>
         </tr>
