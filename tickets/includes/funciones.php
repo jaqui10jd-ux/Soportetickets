@@ -103,7 +103,18 @@ function obtenerTicketsFiltrados(PDO $pdo, array $filtros = []): array
         $sql .= " AND t.asignado_a = ?";
         $params[] = (int) $filtros['usuario_id'];
     }
-    if (!empty($filtros['fecha'])) {
+    // Modo día exacto (fecha) o rango (fecha_desde / fecha_hasta).
+    if (!empty($filtros['fecha_desde']) && !empty($filtros['fecha_hasta'])) {
+        $sql .= " AND DATE(t.fecha) BETWEEN ? AND ?";
+        $params[] = $filtros['fecha_desde'];
+        $params[] = $filtros['fecha_hasta'];
+    } elseif (!empty($filtros['fecha_desde'])) {
+        $sql .= " AND DATE(t.fecha) >= ?";
+        $params[] = $filtros['fecha_desde'];
+    } elseif (!empty($filtros['fecha_hasta'])) {
+        $sql .= " AND DATE(t.fecha) <= ?";
+        $params[] = $filtros['fecha_hasta'];
+    } elseif (!empty($filtros['fecha'])) {
         $sql .= " AND DATE(t.fecha) = ?";
         $params[] = $filtros['fecha'];
     }

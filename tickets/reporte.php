@@ -16,14 +16,15 @@ if ($id <= 0) {
 
 $ticket = obtenerTicketPorId($pdo, $id);
 
-// Al imprimir un ticket abierto se pasa automáticamente a "En atención".
-// Si hay usuario logueado y NO es Administrador, se le asigna el ticket
-// (es el ingeniero/jefe que lo tomó). El admin no toma tickets, solo asigna.
-if ($ticket && $ticket['estatus'] === 'A') {
-    $idAsignar = ($usuarioLogueado && $usuarioLogueado['rol_nombre'] !== 'Administrador')
-        ? (int) $usuarioLogueado['id']
-        : null;
-    actualizarEstatusTicket($pdo, $id, 'B', $idAsignar);
+// Al imprimir un ticket Abierto se pasa a "En atención" SOLO si lo abre
+// un Ingeniero o Jefe de Informática (el ticket queda asignado a ellos).
+// El Administrador NO toma tickets al imprimir (no debe disparar la
+// transición a B sin dueño — eso dejaría el ticket huérfano).
+// El visitante anónimo (acceso público al comprobante) tampoco lo cambia.
+if ($ticket && $ticket['estatus'] === 'A'
+    && $usuarioLogueado
+    && $usuarioLogueado['rol_nombre'] !== 'Administrador') {
+    actualizarEstatusTicket($pdo, $id, 'B', (int) $usuarioLogueado['id']);
     $ticket = obtenerTicketPorId($pdo, $id);
 }
 

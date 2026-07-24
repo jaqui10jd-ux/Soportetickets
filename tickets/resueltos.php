@@ -13,6 +13,57 @@ $ingenieroId = isset($_GET['ingeniero_id']) ? (int) $_GET['ingeniero_id'] : 0;
 if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $fechaDesde)) $fechaDesde = '';
 if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $fechaHasta)) $fechaHasta = '';
 
+// Preset de fecha: 'hoy', 'semana', 'semana-pasada', 'mes', '30', 'personalizado'.
+// En resueltos la fecha es obligatoria — NO hay preset "todos".
+$fechaPreset = isset($_GET['fecha_preset']) ? trim($_GET['fecha_preset']) : '';
+$presetsValidos = ['hoy', 'semana', 'semana-pasada', 'mes', '30', 'personalizado'];
+if (!in_array($fechaPreset, $presetsValidos, true)) {
+    $fechaPreset = '';
+}
+
+function calcularRangoPresetResueltos(string $preset): array {
+    $hoy = new DateTimeImmutable('midnight', new DateTimeZone('America/Mexico_City'));
+    switch ($preset) {
+        case 'hoy':
+            return [$hoy->format('Y-m-d'), $hoy->format('Y-m-d')];
+        case 'semana':
+            $lunes = $hoy->modify('monday this week');
+            $domingo = $lunes->modify('+6 days');
+            return [$lunes->format('Y-m-d'), $domingo->format('Y-m-d')];
+        case 'semana-pasada':
+            $lunesPas = $hoy->modify('monday last week');
+            $domingoPas = $lunesPas->modify('+6 days');
+            return [$lunesPas->format('Y-m-d'), $domingoPas->format('Y-m-d')];
+        case 'mes':
+            $primero = $hoy->modify('first day of this month');
+            $ultimo = $hoy->modify('last day of this month');
+            return [$primero->format('Y-m-d'), $ultimo->format('Y-m-d')];
+        case '30':
+            $desde = $hoy->modify('-29 days');
+            return [$desde->format('Y-m-d'), $hoy->format('Y-m-d')];
+        default:
+            return ['', ''];
+    }
+}
+
+// Default: semana actual. Si el preset es 'personalizado', respetamos las fechas manuales.
+$presetEfectivo = $fechaPreset !== '' ? $fechaPreset : 'semana';
+if ($presetEfectivo !== 'personalizado') {
+    [$fechaDesde, $fechaHasta] = calcularRangoPresetResueltos($presetEfectivo);
+}
+
+function resumenRangoFechaResueltos(string $preset, string $fechaDesde, string $fechaHasta): string {
+    if ($preset === 'personalizado') {
+        if ($fechaDesde && $fechaHasta) return date('d/m/Y', strtotime($fechaDesde)) . ' → ' . date('d/m/Y', strtotime($fechaHasta));
+        if ($fechaDesde) return 'Desde ' . date('d/m/Y', strtotime($fechaDesde));
+        if ($fechaHasta) return 'Hasta ' . date('d/m/Y', strtotime($fechaHasta));
+        return 'Selecciona un rango';
+    }
+    if ($fechaDesde && $fechaHasta) return date('d/m/Y', strtotime($fechaDesde)) . ' → ' . date('d/m/Y', strtotime($fechaHasta));
+    return 'Sin rango';
+}
+$resumenFecha = resumenRangoFechaResueltos($presetEfectivo, $fechaDesde, $fechaHasta);
+
 $filtros = [];
 if ($fechaDesde)  $filtros['fecha_desde']  = $fechaDesde;
 if ($fechaHasta)  $filtros['fecha_hasta']  = $fechaHasta;
@@ -88,28 +139,81 @@ $totalMostrados = count($tickets);
     <!-- Filtros reactivos -->
     <form method="get" class="panel-filters mb-4 no-print" id="formFiltros" data-aos="fade-up">
       <div class="row g-2 align-items-end">
-        <div class="col-6 col-md-3">
-          <label for="fecha_desde"><i class="bi bi-calendar-event"></i> Resuelto desde</label>
-          <input type="date" id="fecha_desde" name="fecha_desde" class="form-control"
-                 value="<?php echo escaparHtml($fechaDesde); ?>" autocomplete="off">
-        </div>
-        <div class="col-6 col-md-3">
-          <label for="fecha_hasta"><i class="bi bi-calendar-event"></i> Resuelto hasta</label>
-          <input type="date" id="fecha_hasta" name="fecha_hasta" class="form-control"
-                 value="<?php echo escaparHtml($fechaHasta); ?>" autocomplete="off">
-        </div>
+        <!-- Ingeniero (combobox buscable) -->
         <div class="col-12 col-md-3">
-          <label for="ingeniero_id"><i class="bi bi-person"></i> Ingeniero</label>
-          <select id="ingeniero_id" name="ingeniero_id" class="form-select" autocomplete="off">
-            <option value="0">Todos</option>
-            <?php foreach ($tecnicos as $t): ?>
-            <option value="<?php echo (int) $t['id']; ?>" <?php echo $ingenieroId === (int) $t['id'] ? 'selected' : ''; ?>>
-              <?php echo escaparHtml($t['nombre_completo']); ?>
-            </option>
-            <?php endforeach; ?>
-          </select>
+          <label><i class="bi bi-person"></i> Ingeniero</label>
+          <div class="combo" data-name="ingeniero_id">
+            <button type="button" class="combo-trigger" data-toggle="combo" aria-haspopup="listbox" aria-expanded="false">
+              <span class="combo-label"><i class="bi bi-person-circle"></i> <span class="combo-text"></span></span>
+              <i class="bi bi-chevron-down combo-caret"></i>
+            </button>
+            <div class="combo-panel">
+              <div class="combo-search-wrap">
+                <i class="bi bi-search"></i>
+                <input type="text" class="combo-search" placeholder="Buscar ingeniero..." autocomplete="off">
+              </div>
+              <div class="combo-list" role="listbox">
+                <div class="combo-option" data-value="0" role="option">
+                  <i class="bi bi-people"></i>
+                  <span>Todos</span>
+                </div>
+                <?php foreach ($tecnicos as $t): ?>
+                <div class="combo-option" data-value="<?php echo (int) $t['id']; ?>" role="option">
+                  <i class="bi bi-person"></i>
+                  <span><?php echo escaparHtml($t['nombre_completo']); ?></span>
+                </div>
+                <?php endforeach; ?>
+              </div>
+            </div>
+            <input type="hidden" name="ingeniero_id" value="<?php echo (int) $ingenieroId; ?>">
+          </div>
         </div>
-        <div class="col-12 col-md-3 d-flex gap-2">
+
+        <!-- Fecha resolución: un solo calendario con selección de rango -->
+        <div class="col-12 col-md-7">
+          <label><i class="bi bi-calendar3"></i> Fecha de resolución</label>
+          <div class="drp" data-target="resueltos">
+            <button type="button" class="drp-trigger" data-toggle="drp" aria-haspopup="dialog" aria-expanded="false">
+              <i class="bi bi-calendar3 drp-icon"></i>
+              <span class="drp-label">
+                <span class="drp-text"><?php echo escaparHtml($resumenFecha); ?></span>
+              </span>
+              <i class="bi bi-chevron-down drp-caret"></i>
+            </button>
+            <div class="drp-popover" role="dialog">
+              <div class="drp-presets">
+                <button type="button" data-preset="hoy" class="<?php echo $presetEfectivo === 'hoy' ? 'active' : ''; ?>"><i class="bi bi-calendar-event"></i> Hoy</button>
+                <button type="button" data-preset="semana" class="<?php echo $presetEfectivo === 'semana' ? 'active' : ''; ?>"><i class="bi bi-calendar-week"></i> Esta semana</button>
+                <button type="button" data-preset="semana-pasada" class="<?php echo $presetEfectivo === 'semana-pasada' ? 'active' : ''; ?>"><i class="bi bi-calendar-week-fill"></i> Semana pasada</button>
+                <button type="button" data-preset="mes" class="<?php echo $presetEfectivo === 'mes' ? 'active' : ''; ?>"><i class="bi bi-calendar3"></i> Este mes</button>
+                <button type="button" data-preset="30" class="<?php echo $presetEfectivo === '30' ? 'active' : ''; ?>"><i class="bi bi-calendar-range"></i> 30 días</button>
+              </div>
+              <div class="drp-cal">
+                <div class="drp-cal-header">
+                  <button type="button" class="drp-prev" title="Mes anterior"><i class="bi bi-chevron-left"></i></button>
+                  <span class="drp-cal-title"></span>
+                  <button type="button" class="drp-next" title="Mes siguiente"><i class="bi bi-chevron-right"></i></button>
+                </div>
+                <div class="drp-weekdays">
+                  <span>L</span><span>M</span><span>X</span><span>J</span><span>V</span><span>S</span><span>D</span>
+                </div>
+                <div class="drp-days"></div>
+              </div>
+              <div class="drp-foot">
+                <span class="drp-range-text"></span>
+                <div class="drp-actions">
+                  <button type="button" class="drp-clear">Reiniciar</button>
+                  <button type="button" class="drp-apply">Aplicar</button>
+                </div>
+              </div>
+            </div>
+            <input type="hidden" name="fecha_desde" value="<?php echo escaparHtml($fechaDesde); ?>">
+            <input type="hidden" name="fecha_hasta" value="<?php echo escaparHtml($fechaHasta); ?>">
+            <input type="hidden" name="fecha_preset" value="<?php echo escaparHtml($presetEfectivo); ?>">
+          </div>
+        </div>
+
+        <div class="col-12 col-md-2 d-flex gap-2">
           <button type="submit" class="btn-pill flex-grow-1">
             <i class="bi bi-funnel"></i> Filtrar
           </button>
@@ -121,13 +225,10 @@ $totalMostrados = count($tickets);
           </button>
         </div>
       </div>
-      <?php if ($fechaDesde || $fechaHasta || $ingenieroId): ?>
+      <?php if ($presetEfectivo !== 'semana' || $ingenieroId > 0): ?>
       <div class="mt-3 d-flex flex-wrap gap-2">
-        <?php if ($fechaDesde): ?>
-          <span class="filter-chip"><i class="bi bi-calendar-event"></i> Desde: <?php echo escaparHtml(date('d/m/Y', strtotime($fechaDesde))); ?></span>
-        <?php endif; ?>
-        <?php if ($fechaHasta): ?>
-          <span class="filter-chip"><i class="bi bi-calendar-event"></i> Hasta: <?php echo escaparHtml(date('d/m/Y', strtotime($fechaHasta))); ?></span>
+        <?php if ($presetEfectivo !== 'semana'): ?>
+          <span class="filter-chip"><i class="bi bi-calendar-range"></i> <?php echo escaparHtml($resumenFecha); ?></span>
         <?php endif; ?>
         <?php if ($ingenieroId):
             $nombreIng = '';
@@ -210,26 +311,329 @@ $totalMostrados = count($tickets);
     const form = document.getElementById('formFiltros');
     if (!form) return;
     const overlay = document.getElementById('filtrandoOverlay');
-    const inputs = form.querySelectorAll('select, input[type="date"]');
     let timer = null;
-    inputs.forEach(el => {
-      el.addEventListener('change', () => {
-        clearTimeout(timer);
-        timer = setTimeout(() => {
-          if (overlay) overlay.classList.add('active');
-          form.submit();
-        }, 350);
+    const submitForm = (delay) => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (overlay) overlay.classList.add('active');
+        form.submit();
+      }, delay || 350);
+    };
+
+    // ---------- Combobox buscable (Ingeniero) ----------
+    document.querySelectorAll('.combo').forEach(combo => {
+      const trigger = combo.querySelector('.combo-trigger');
+      const panel = combo.querySelector('.combo-panel');
+      const search = combo.querySelector('.combo-search');
+      const list = combo.querySelector('.combo-list');
+      const hidden = combo.querySelector('input[type="hidden"]');
+      const labelText = combo.querySelector('.combo-text');
+      const options = Array.from(combo.querySelectorAll('.combo-option'));
+
+      const syncLabel = () => {
+        const sel = options.find(o => o.dataset.value === hidden.value);
+        if (sel) {
+          labelText.textContent = sel.querySelector('span').textContent.trim();
+        } else {
+          labelText.textContent = '—';
+        }
+      };
+      const markSelected = () => {
+        options.forEach(o => {
+          o.classList.toggle('selected', o.dataset.value === hidden.value);
+        });
+      };
+      syncLabel(); markSelected();
+
+      const open = () => {
+        document.querySelectorAll('.combo.open').forEach(c => c !== combo && c.classList.remove('open'));
+        combo.classList.add('open');
+        trigger.setAttribute('aria-expanded', 'true');
+        if (search) {
+          search.value = '';
+          filterOptions('');
+          setTimeout(() => search.focus(), 30);
+        }
+      };
+      const close = () => {
+        combo.classList.remove('open');
+        trigger.setAttribute('aria-expanded', 'false');
+      };
+
+      trigger.addEventListener('click', (e) => {
+        e.preventDefault();
+        combo.classList.contains('open') ? close() : open();
       });
-      if (el.tagName === 'INPUT') {
-        el.addEventListener('input', () => {
-          clearTimeout(timer);
-          timer = setTimeout(() => {
-            if (overlay) overlay.classList.add('active');
-            form.submit();
-          }, 600);
+
+      const filterOptions = (q) => {
+        q = q.toLowerCase().trim();
+        let firstVisible = null;
+        options.forEach(o => {
+          const txt = o.textContent.toLowerCase();
+          const match = !q || txt.includes(q);
+          o.style.display = match ? '' : 'none';
+          o.classList.remove('active');
+          if (match && !firstVisible) firstVisible = o;
+        });
+        if (firstVisible) firstVisible.classList.add('active');
+        let empty = combo.querySelector('.combo-empty');
+        const anyVisible = options.some(o => o.style.display !== 'none');
+        if (!anyVisible) {
+          if (!empty) {
+            empty = document.createElement('div');
+            empty.className = 'combo-empty';
+            empty.textContent = 'Sin coincidencias';
+            list.appendChild(empty);
+          }
+          empty.style.display = '';
+        } else if (empty) {
+          empty.style.display = 'none';
+        }
+        return firstVisible;
+      };
+
+      if (search) {
+        search.addEventListener('input', () => filterOptions(search.value));
+        search.addEventListener('keydown', (e) => {
+          const visible = options.filter(o => o.style.display !== 'none');
+          let idx = visible.findIndex(o => o.classList.contains('active'));
+          if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            if (idx < visible.length - 1) idx++;
+            else idx = 0;
+            visible.forEach(o => o.classList.remove('active'));
+            if (visible[idx]) {
+              visible[idx].classList.add('active');
+              visible[idx].scrollIntoView({ block: 'nearest' });
+            }
+          } else if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            if (idx > 0) idx--;
+            else idx = visible.length - 1;
+            visible.forEach(o => o.classList.remove('active'));
+            if (visible[idx]) {
+              visible[idx].classList.add('active');
+              visible[idx].scrollIntoView({ block: 'nearest' });
+            }
+          } else if (e.key === 'Enter') {
+            e.preventDefault();
+            if (visible[idx]) visible[idx].click();
+          } else if (e.key === 'Escape') {
+            e.preventDefault();
+            close(); trigger.focus();
+          }
         });
       }
+
+      options.forEach(o => {
+        o.addEventListener('click', () => {
+          hidden.value = o.dataset.value;
+          syncLabel(); markSelected();
+          close();
+          submitForm(200);
+        });
+      });
+
+      document.addEventListener('click', (e) => {
+        if (!combo.contains(e.target)) close();
+      });
     });
+
+    // ---------- Date range picker (un solo calendario) ----------
+    initDrp(document.querySelector('.drp[data-target="resueltos"]'));
+
+    function initDrp(drp) {
+      if (!drp) return;
+      const trigger = drp.querySelector('.drp-trigger');
+      const titleEl = drp.querySelector('.drp-cal-title');
+      const daysEl = drp.querySelector('.drp-days');
+      const rangeText = drp.querySelector('.drp-range-text');
+      const prevBtn = drp.querySelector('.drp-prev');
+      const nextBtn = drp.querySelector('.drp-next');
+      const applyBtn = drp.querySelector('.drp-apply');
+      const clearBtn = drp.querySelector('.drp-clear');
+      const presetBtns = drp.querySelectorAll('.drp-presets button');
+      const desdeInput = drp.querySelector('input[name="fecha_desde"]');
+      const hastaInput = drp.querySelector('input[name="fecha_hasta"]');
+      const presetInput = drp.querySelector('input[name="fecha_preset"]');
+      const triggerText = drp.querySelector('.drp-text');
+      const meses = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+
+      const fmt = (d) => {
+        const y = d.getFullYear(), m = String(d.getMonth()+1).padStart(2,'0'), day = String(d.getDate()).padStart(2,'0');
+        return `${y}-${m}-${day}`;
+      };
+      const parse = (s) => s ? new Date(s + 'T00:00:00') : null;
+      const sameDay = (a, b) => a && b && a.getFullYear()===b.getFullYear() && a.getMonth()===b.getMonth() && a.getDate()===b.getDate();
+      const fmtShort = (s) => { const d = parse(s); return d ? String(d.getDate()).padStart(2,'0') + '/' + String(d.getMonth()+1).padStart(2,'0') + '/' + d.getFullYear() : ''; };
+
+      let viewDate = parse(desdeInput.value) || new Date();
+      viewDate = new Date(viewDate.getFullYear(), viewDate.getMonth(), 1);
+      let rangeStart = parse(desdeInput.value);
+      let rangeEnd = parse(hastaInput.value);
+      let hoverDate = null;
+
+      const computeRange = (preset) => {
+        const hoy = new Date();
+        const y = hoy.getFullYear(), m = hoy.getMonth(), d = hoy.getDate();
+        let desde = new Date(y, m, d), hasta = new Date(y, m, d);
+        switch (preset) {
+          case 'hoy': break;
+          case 'semana': {
+            const dia = hoy.getDay();
+            const diffLunes = (dia === 0 ? -6 : 1 - dia);
+            desde = new Date(y, m, d + diffLunes);
+            hasta = new Date(y, m, d + diffLunes + 6);
+            break;
+          }
+          case 'semana-pasada': {
+            const dia = hoy.getDay();
+            const diffLunes = (dia === 0 ? -6 : 1 - dia);
+            desde = new Date(y, m, d + diffLunes - 7);
+            hasta = new Date(y, m, d + diffLunes - 1);
+            break;
+          }
+          case 'mes':
+            desde = new Date(y, m, 1);
+            hasta = new Date(y, m + 1, 0);
+            break;
+          case '30':
+            desde = new Date(y, m, d - 29);
+            hasta = new Date(y, m, d);
+            break;
+          default:
+            return null;
+        }
+        return [fmt(desde), fmt(hasta)];
+      };
+
+      const render = () => {
+        titleEl.textContent = meses[viewDate.getMonth()] + ' ' + viewDate.getFullYear();
+        const first = new Date(viewDate.getFullYear(), viewDate.getMonth(), 1);
+        const last = new Date(viewDate.getFullYear(), viewDate.getMonth() + 1, 0);
+        let firstWeekday = first.getDay() - 1;
+        if (firstWeekday < 0) firstWeekday = 6;
+        const today = new Date(); today.setHours(0,0,0,0);
+        let html = '';
+        for (let i = 0; i < firstWeekday; i++) html += '<div class="drp-day empty"></div>';
+        for (let d = 1; d <= last.getDate(); d++) {
+          const date = new Date(viewDate.getFullYear(), viewDate.getMonth(), d);
+          const iso = fmt(date);
+          let cls = 'drp-day';
+          if (sameDay(date, today)) cls += ' today';
+          if (rangeStart && sameDay(date, rangeStart)) cls += ' start';
+          if (rangeEnd && sameDay(date, rangeEnd)) cls += ' end';
+          if (rangeStart && rangeEnd && date > rangeStart && date < rangeEnd) cls += ' in-range';
+          if (rangeStart && !rangeEnd && hoverDate && date > rangeStart && date <= hoverDate) cls += ' preview';
+          html += `<div class="${cls}" data-date="${iso}">${d}</div>`;
+        }
+        daysEl.innerHTML = html;
+        if (rangeStart && rangeEnd) rangeText.textContent = fmtShort(fmt(rangeStart)) + ' → ' + fmtShort(fmt(rangeEnd));
+        else if (rangeStart) rangeText.textContent = 'Inicio: ' + fmtShort(fmt(rangeStart)) + ' (elige fecha final)';
+        else rangeText.textContent = 'Selecciona un rango en el calendario';
+      };
+
+      const open = () => {
+        document.querySelectorAll('.drp.open').forEach(d => d !== drp && d.classList.remove('open'));
+        document.querySelectorAll('.combo.open').forEach(c => c.classList.remove('open'));
+        drp.classList.add('open');
+        trigger.setAttribute('aria-expanded', 'true');
+        const base = rangeStart || new Date();
+        viewDate = new Date(base.getFullYear(), base.getMonth(), 1);
+        render();
+      };
+      const close = () => {
+        drp.classList.remove('open');
+        trigger.setAttribute('aria-expanded', 'false');
+        hoverDate = null;
+      };
+
+      trigger.addEventListener('click', (e) => {
+        e.preventDefault();
+        drp.classList.contains('open') ? close() : open();
+      });
+
+      prevBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        viewDate = new Date(viewDate.getFullYear(), viewDate.getMonth() - 1, 1);
+        render();
+      });
+      nextBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        viewDate = new Date(viewDate.getFullYear(), viewDate.getMonth() + 1, 1);
+        render();
+      });
+
+      daysEl.addEventListener('click', (e) => {
+        const cell = e.target.closest('.drp-day:not(.empty)');
+        if (!cell) return;
+        e.stopPropagation();
+        const date = parse(cell.dataset.date);
+        if (!rangeStart || (rangeStart && rangeEnd)) {
+          rangeStart = date; rangeEnd = null;
+        } else {
+          if (date < rangeStart) { rangeEnd = rangeStart; rangeStart = date; }
+          else { rangeEnd = date; }
+        }
+        render();
+      });
+      daysEl.addEventListener('mouseover', (e) => {
+        const cell = e.target.closest('.drp-day:not(.empty)');
+        if (!cell || !rangeStart || rangeEnd) return;
+        hoverDate = parse(cell.dataset.date);
+        render();
+      });
+
+      presetBtns.forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const preset = btn.dataset.preset;
+          presetBtns.forEach(b => b.classList.toggle('active', b === btn));
+          const r = computeRange(preset);
+          if (r === null) return;
+          desdeInput.value = r[0]; hastaInput.value = r[1]; presetInput.value = preset;
+          rangeStart = parse(r[0]); rangeEnd = parse(r[1]);
+          triggerText.textContent = fmtShort(r[0]) + ' → ' + fmtShort(r[1]);
+          viewDate = new Date(rangeStart.getFullYear(), rangeStart.getMonth(), 1);
+          render();
+          close();
+          submitForm(120);
+        });
+      });
+
+      applyBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!rangeStart || !rangeEnd) {
+          if (rangeStart) rangeEnd = rangeStart;
+          else return;
+        }
+        desdeInput.value = fmt(rangeStart);
+        hastaInput.value = fmt(rangeEnd);
+        presetInput.value = 'personalizado';
+        presetBtns.forEach(b => b.classList.toggle('active', b.dataset.preset === 'personalizado'));
+        triggerText.textContent = fmtShort(fmt(rangeStart)) + ' → ' + fmtShort(fmt(rangeEnd));
+        close();
+        submitForm(120);
+      });
+
+      clearBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        rangeStart = null; rangeEnd = null; hoverDate = null;
+        const r = computeRange('semana');
+        desdeInput.value = r[0]; hastaInput.value = r[1]; presetInput.value = 'semana';
+        rangeStart = parse(r[0]); rangeEnd = parse(r[1]);
+        triggerText.textContent = fmtShort(r[0]) + ' → ' + fmtShort(r[1]);
+        presetBtns.forEach(b => b.classList.toggle('active', b.dataset.preset === 'semana'));
+        viewDate = new Date(rangeStart.getFullYear(), rangeStart.getMonth(), 1);
+        render();
+        close();
+        submitForm(120);
+      });
+
+      document.addEventListener('click', (e) => {
+        if (!drp.contains(e.target)) close();
+      });
+    }
   })();
   </script>
 </body>

@@ -12,7 +12,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['inserta']) && $_POST[
     $area = isset($_POST['area']) ? trim($_POST['area']) : '';
     $pro  = isset($_POST['pro'])  ? trim($_POST['pro'])  : '';
 
-    if ($sol === '' || $ext === '' || $piso === '' || $area === '' || $pro === '') {
+    // Validación server-side: la extensión debe ser un entero >= 0.
+    // La BD espera un INT en la columna `text`; si llega texto, el INSERT falla.
+    if ($ext !== '' && !preg_match('/^\d+$/', $ext)) {
+        $error = 'La extensión solo acepta números (0-9).';
+        $ext = '';
+    } elseif ($sol === '' || $ext === '' || $piso === '' || $area === '' || $pro === '') {
         $error = 'Por favor completa todos los campos requeridos.';
     } else {
         try {
@@ -24,7 +29,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['inserta']) && $_POST[
                 'tpro'  => $pro,
             ]);
 
-            $_SESSION['mensaje'] = 'Ticket registrado correctamente. No. de reporte: ' . $id;
+            $_SESSION['ticket_creado_id'] = (int) $id;
             header('Location: index.php');
             exit;
         } catch (Throwable $e) {
@@ -34,9 +39,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['inserta']) && $_POST[
     }
 }
 
-if (isset($_SESSION['mensaje'])) {
-    $mensaje = $_SESSION['mensaje'];
-    unset($_SESSION['mensaje']);
+$ticketCreadoId = 0;
+if (isset($_SESSION['ticket_creado_id'])) {
+    $ticketCreadoId = (int) $_SESSION['ticket_creado_id'];
+    unset($_SESSION['ticket_creado_id']);
 }
 ?>
 <!DOCTYPE html>
@@ -89,6 +95,52 @@ if (isset($_SESSION['mensaje'])) {
 <script src="impresion.js"></script>
 
 <body class="index-page">
+
+<?php if ($ticketCreadoId > 0): ?>
+  <!-- Card de éxito: ticket registrado -->
+  <div class="container d-flex justify-content-center align-items-center min-vh-100">
+    <div class="card shadow-lg p-4 text-center border-0" style="max-width: 420px; border-radius: 15px;">
+
+      <div class="mb-3">
+        <img src="assets/img/issemymlogo.png" style="width: 120px;" alt="ISSEMyM Logo"
+             onerror="this.style.display='none'">
+      </div>
+
+      <i class="bi bi-check-circle-fill display-4 mb-2" style="color: var(--accent-color);"></i>
+
+      <h5 class="fw-bold mb-2" style="color: #333;">¡Reporte Guardado!</h5>
+
+      <p class="text-muted mb-3" style="font-size: 0.95rem;">
+        Tu reporte se ha almacenado correctamente en el sistema.
+      </p>
+
+      <div class="p-3 mb-4 rounded-3" style="background-color: rgba(0, 0, 0, 0.04); border: 1px dashed var(--accent-color);">
+        <small class="text-uppercase d-block fw-semibold text-muted" style="font-size: 0.75rem; letter-spacing: 1px;">No. de Reporte</small>
+        <span class="fs-3 fw-bold" style="color: var(--accent-color);"><?php echo (int) $ticketCreadoId; ?></span>
+      </div>
+
+      <div class="d-flex gap-2 mb-3">
+        <a href="reporte.php?id=<?php echo (int) $ticketCreadoId; ?>" class="btn text-white w-100 py-2 fw-medium" style="background: var(--accent-color); border-radius: 50px;">
+          <i class="bi bi-printer"></i> Imprimir reporte
+        </a>
+        <a href="index.php" class="btn w-100 py-2 fw-medium" style="border: 1px solid var(--accent-color); color: var(--accent-color); border-radius: 50px; background: transparent;">
+          <i class="bi bi-house"></i> Inicio
+        </a>
+      </div>
+
+      <small class="text-muted d-block" style="font-size: 0.8rem;">
+        Depto. Informática ISSEMyM Toluca
+      </small>
+
+    </div>
+  </div>
+
+  <script src="assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+  <script src="assets/vendor/bootstrap-icons/bootstrap-icons.css"></script>
+</body>
+</html>
+<?php exit; ?>
+<?php endif; ?>
 
   <header id="header" class="header d-flex flex-column justify-content-center">
 
@@ -229,7 +281,7 @@ if (isset($_SESSION['mensaje'])) {
                           </div>
 
                           <div class="col-md-6">
-                            <input type="text" class="form-control" name="ext" placeholder="Extensión" required>
+                            <input type="number" class="form-control" name="ext" placeholder="Extensión" required min="0" step="1" inputmode="numeric" pattern="[0-9]+" oninput="this.value=this.value.replace(/[^0-9]/g,'')">
                           </div>
 
                           <div class="col-md-12">
