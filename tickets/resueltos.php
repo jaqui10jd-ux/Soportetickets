@@ -47,9 +47,9 @@ function calcularRangoPresetResueltos(string $preset): array {
     }
 }
 
-// Default: 'todos' (sin filtro de fecha) — muestra TODO el histórico de resueltos.
-// El usuario puede acotar con presets.
-$presetEfectivo = $fechaPreset !== '' ? $fechaPreset : 'todos';
+// Default: 'semana' (lunes-domingo de la semana actual).
+// Si el usuario pulsa "Ver todos" o "Limpiar", queda en 'todos' (sin filtro).
+$presetEfectivo = $fechaPreset !== '' ? $fechaPreset : 'semana';
 if ($presetEfectivo !== 'personalizado') {
     [$fechaDesde, $fechaHasta] = calcularRangoPresetResueltos($presetEfectivo);
 }

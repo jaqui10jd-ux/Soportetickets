@@ -56,9 +56,9 @@ function calcularRangoPreset(string $preset): array {
     }
 }
 
-// Determinar preset efectivo: en pendientes el default es 'todos' (sin filtro de fecha)
-// para mostrar TODO el histórico de tickets A+B. El usuario puede acotar con presets.
-$presetEfectivo = $fechaPreset !== '' ? $fechaPreset : 'todos';
+// Determinar preset efectivo: por defecto, 'semana' (lunes-domingo de la semana actual).
+// Si el usuario pulsa "Ver todos" o "Limpiar" en el DRP, queda en 'todos' (sin filtro).
+$presetEfectivo = $fechaPreset !== '' ? $fechaPreset : 'semana';
 // Si el preset es 'personalizado', respetamos fecha_desde/fecha_hasta tal cual vengan.
 if ($presetEfectivo === 'personalizado') {
     // mantener $fechaDesde/$fechaHasta como vienen
