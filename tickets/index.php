@@ -21,18 +21,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['inserta']) && $_POST[
         $error = 'Por favor completa todos los campos requeridos.';
     } else {
         try {
-            $id = insertarTicket($pdo, [
+            $id = insertarTicket($pdo, array(
                 'tsol'  => $sol,
                 'text'  => $ext,
                 'tpiso' => $piso,
                 'tarea' => $area,
                 'tpro'  => $pro,
-            ]);
+            ));
 
             $_SESSION['ticket_creado_id'] = (int) $id;
             header('Location: index.php');
             exit;
-        } catch (Throwable $e) {
+        } catch (Exception $e) {
             error_log('Error al insertar ticket: ' . $e->getMessage());
             $error = 'Ocurrió un error al registrar el ticket. Intente más tarde.';
         }

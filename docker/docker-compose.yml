@@ -1,0 +1,40 @@
+# Levanta el sistema de tickets en PHP 5.4 + Apache, conectado al
+# MySQL local de XAMPP vía host.docker.internal.
+#
+# Uso (desde esta carpeta):
+#   docker compose up -d --build
+#   docker compose logs -f php54
+#   docker compose down
+#
+# Acceso: http://localhost:8080
+#
+# NOTA: para que el contenedor alcance el MySQL de XAMPP hay que
+#   1) Que el usuario `alan` pueda conectarse desde fuera de localhost:
+#        CREATE USER 'alan'@'%' IDENTIFIED BY '0000';
+#        GRANT ALL PRIVILEGES ON ticket.* TO 'alan'@'%';
+#        FLUSH PRIVILEGES;
+#   2) Que XAMPP MySQL escuche en 0.0.0.0 (comentar bind-address en my.ini
+#      o dejarlo sin setear — por defecto XAMPP escucha en todas).
+
+services:
+  php54:
+    build: .
+    container_name: tickets-php54
+    ports:
+      - "8080:80"
+    volumes:
+      # Monta el código local dentro del contenedor. Los cambios que
+      # hacés en Windows se ven en vivo al refrescar el navegador.
+      - ../tickets:/var/www/html/tickets
+    extra_hosts:
+      # Permite que el contenedor resuelva "host.docker.internal" como
+      # la IP del host Windows, para reached MySQL de XAMPP.
+      - "host.docker.internal:host-gateway"
+    environment:
+      # Sobreescribe las constantes de db.php (que ahora leen getenv()).
+      DB_HOST: host.docker.internal
+      DB_NAME: ticket
+      DB_USER: alan
+      DB_PASS: "0000"
+      DB_CHARSET: utf8mb4
+    restart: unless-stopped

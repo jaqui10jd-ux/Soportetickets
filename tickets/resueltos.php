@@ -15,35 +15,36 @@ if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $fechaHasta)) $fechaHasta = '';
 
 // Preset de fecha: 'hoy', 'semana', 'semana-pasada', 'mes', '30', 'todos', 'personalizado'.
 $fechaPreset = isset($_GET['fecha_preset']) ? trim($_GET['fecha_preset']) : '';
-$presetsValidos = ['hoy', 'semana', 'semana-pasada', 'mes', '30', 'todos', 'personalizado'];
+$presetsValidos = array('hoy', 'semana', 'semana-pasada', 'mes', '30', 'todos', 'personalizado');
 if (!in_array($fechaPreset, $presetsValidos, true)) {
     $fechaPreset = '';
 }
 
-function calcularRangoPresetResueltos(string $preset): array {
-    $hoy = new DateTimeImmutable('midnight', new DateTimeZone('America/Mexico_City'));
+function calcularRangoPresetResueltos($preset) {
+    $hoyTs = strtotime('today');
     switch ($preset) {
         case 'hoy':
-            return [$hoy->format('Y-m-d'), $hoy->format('Y-m-d')];
+            $f = date('Y-m-d', $hoyTs);
+            return array($f, $f);
         case 'semana':
-            $lunes = $hoy->modify('monday this week');
-            $domingo = $lunes->modify('+6 days');
-            return [$lunes->format('Y-m-d'), $domingo->format('Y-m-d')];
+            $lunes = strtotime('monday this week', $hoyTs);
+            $domingo = strtotime('+6 days', $lunes);
+            return array(date('Y-m-d', $lunes), date('Y-m-d', $domingo));
         case 'semana-pasada':
-            $lunesPas = $hoy->modify('monday last week');
-            $domingoPas = $lunesPas->modify('+6 days');
-            return [$lunesPas->format('Y-m-d'), $domingoPas->format('Y-m-d')];
+            $lunesPas = strtotime('monday last week', $hoyTs);
+            $domingoPas = strtotime('+6 days', $lunesPas);
+            return array(date('Y-m-d', $lunesPas), date('Y-m-d', $domingoPas));
         case 'mes':
-            $primero = $hoy->modify('first day of this month');
-            $ultimo = $hoy->modify('last day of this month');
-            return [$primero->format('Y-m-d'), $ultimo->format('Y-m-d')];
+            $primero = strtotime('first day of this month', $hoyTs);
+            $ultimo = strtotime('last day of this month', $hoyTs);
+            return array(date('Y-m-d', $primero), date('Y-m-d', $ultimo));
         case '30':
-            $desde = $hoy->modify('-29 days');
-            return [$desde->format('Y-m-d'), $hoy->format('Y-m-d')];
+            $desde = strtotime('-29 days', $hoyTs);
+            return array(date('Y-m-d', $desde), date('Y-m-d', $hoyTs));
         case 'todos':
-            return ['', ''];
+            return array('', '');
         default:
-            return ['', ''];
+            return array('', '');
     }
 }
 
@@ -51,10 +52,10 @@ function calcularRangoPresetResueltos(string $preset): array {
 // Si el usuario pulsa "Ver todos" o "Limpiar", queda en 'todos' (sin filtro).
 $presetEfectivo = $fechaPreset !== '' ? $fechaPreset : 'semana';
 if ($presetEfectivo !== 'personalizado') {
-    [$fechaDesde, $fechaHasta] = calcularRangoPresetResueltos($presetEfectivo);
+    list($fechaDesde, $fechaHasta) = calcularRangoPresetResueltos($presetEfectivo);
 }
 
-function resumenRangoFechaResueltos(string $preset, string $fechaDesde, string $fechaHasta): string {
+function resumenRangoFechaResueltos($preset, $fechaDesde, $fechaHasta) {
     if ($preset === 'todos') return 'Sin filtro de fecha (todos)';
     if ($preset === 'personalizado') {
         if ($fechaDesde && $fechaHasta) return date('d/m/Y', strtotime($fechaDesde)) . ' → ' . date('d/m/Y', strtotime($fechaHasta));
@@ -67,7 +68,7 @@ function resumenRangoFechaResueltos(string $preset, string $fechaDesde, string $
 }
 $resumenFecha = resumenRangoFechaResueltos($presetEfectivo, $fechaDesde, $fechaHasta);
 
-$filtros = [];
+$filtros = array();
 if ($fechaDesde)  $filtros['fecha_desde']  = $fechaDesde;
 if ($fechaHasta)  $filtros['fecha_hasta']  = $fechaHasta;
 if ($ingenieroId > 0) $filtros['ingeniero_id'] = $ingenieroId;
@@ -75,9 +76,13 @@ if ($ingenieroId > 0) $filtros['ingeniero_id'] = $ingenieroId;
 $tecnicos = obtenerTecnicos($pdo);
 
 if (!$esAdmin) {
-  $tecnicos = array_values(array_filter($tecnicos, function($t) use ($usuario) {
-    return (int) $t['id'] === (int) $usuario['id'];
-  }));
+  $tecnicosFiltrados = array();
+  foreach ($tecnicos as $t) {
+    if ((int) $t['id'] === (int) $usuario['id']) {
+      $tecnicosFiltrados[] = $t;
+    }
+  }
+  $tecnicos = array_values($tecnicosFiltrados);
   $ingenieroId = (int) $usuario['id'];
   $filtros['ingeniero_id'] = $ingenieroId;
 }
@@ -95,17 +100,18 @@ $offset = ($pagina - 1) * $porPagina;
 $tickets = obtenerTicketsResueltos($pdo, $filtros, $porPagina, $offset);
 
 // Query string base para los enlaces de paginación (preserva filtros).
-$qsBase = http_build_query(array_filter([
+$qsBase = http_build_query(array_filter(array(
     'ingeniero_id' => $ingenieroId > 0 ? $ingenieroId : null,
     'fecha_preset' => $fechaPreset !== '' ? $fechaPreset : null,
     'fecha_desde'  => ($presetEfectivo === 'personalizado' && $fechaDesde) ? $fechaDesde : null,
     'fecha_hasta'  => ($presetEfectivo === 'personalizado' && $fechaHasta) ? $fechaHasta : null,
-]));
+)));
 
-$hrefPagina = function (int $p) use ($qsBase): string {
+function resueltosHrefPagina($p) {
+    global $qsBase;
     $qs = $qsBase . ($qsBase !== '' ? '&' : '') . 'page=' . $p;
     return 'resueltos.php' . ($qs !== '' ? '?' . $qs : '');
-};
+}
 
 $totalMostrados = count($tickets);
 ?>
@@ -304,8 +310,8 @@ $totalMostrados = count($tickets);
                   <span class="text-muted">—</span>
                 <?php endif; ?>
               </td>
-              <td class="d-none d-md-table-cell small text-truncate" style="max-width:240px;" title="<?php echo escaparHtml($t['coment'] ?? ''); ?>">
-                <?php echo escaparHtml($t['coment'] ?? ''); ?>
+              <td class="d-none d-md-table-cell small text-truncate" style="max-width:240px;" title="<?php echo escaparHtml(isset($t['coment']) ? $t['coment'] : ''); ?>">
+                <?php echo escaparHtml(isset($t['coment']) ? $t['coment'] : ''); ?>
               </td>
               <td class="text-center no-print">
                 <a href="reporte.php?id=<?php echo (int) $t['id']; ?>" class="btn-accion btn-accion-outline" title="Ver ticket">
@@ -323,26 +329,26 @@ $totalMostrados = count($tickets);
         <span class="pag-info">Página <strong><?php echo $pagina; ?></strong> de <strong><?php echo $totalPaginas; ?></strong> · <?php echo $totalTickets; ?> tickets resueltos</span>
         <ul class="pag-lista">
           <li class="pag-item<?php echo $pagina <= 1 ? ' disabled' : ''; ?>">
-            <a class="pag-link" href="<?php echo escaparHtml($hrefPagina(max(1, $pagina - 1))); ?>" aria-label="Anterior"<?php echo $pagina <= 1 ? ' tabindex="-1" aria-disabled="true"' : ''; ?>>&laquo;</a>
+            <a class="pag-link" href="<?php echo escaparHtml(resueltosHrefPagina(max(1, $pagina - 1))); ?>" aria-label="Anterior"<?php echo $pagina <= 1 ? ' tabindex="-1" aria-disabled="true"' : ''; ?>>&laquo;</a>
           </li>
           <?php
           $inicio = max(1, $pagina - 4);
           $fin    = min($totalPaginas, $pagina + 4);
           if ($inicio > 1) {
-              echo '<li class="pag-item"><a class="pag-link" href="' . escaparHtml($hrefPagina(1)) . '">1</a></li>';
+              echo '<li class="pag-item"><a class="pag-link" href="' . escaparHtml(resueltosHrefPagina(1)) . '">1</a></li>';
               if ($inicio > 2) echo '<li class="pag-ellipsis"><span>…</span></li>';
           }
           for ($p = $inicio; $p <= $fin; $p++) {
               $activo = $p === $pagina ? ' active' : '';
-              echo '<li class="pag-item' . $activo . '"><a class="pag-link" href="' . escaparHtml($hrefPagina($p)) . '">' . $p . '</a></li>';
+              echo '<li class="pag-item' . $activo . '"><a class="pag-link" href="' . escaparHtml(resueltosHrefPagina($p)) . '">' . $p . '</a></li>';
           }
           if ($fin < $totalPaginas) {
               if ($fin < $totalPaginas - 1) echo '<li class="pag-ellipsis"><span>…</span></li>';
-              echo '<li class="pag-item"><a class="pag-link" href="' . escaparHtml($hrefPagina($totalPaginas)) . '">' . $totalPaginas . '</a></li>';
+              echo '<li class="pag-item"><a class="pag-link" href="' . escaparHtml(resueltosHrefPagina($totalPaginas)) . '">' . $totalPaginas . '</a></li>';
           }
           ?>
           <li class="pag-item<?php echo $pagina >= $totalPaginas ? ' disabled' : ''; ?>">
-            <a class="pag-link" href="<?php echo escaparHtml($hrefPagina(min($totalPaginas, $pagina + 1))); ?>" aria-label="Siguiente"<?php echo $pagina >= $totalPaginas ? ' tabindex="-1" aria-disabled="true"' : ''; ?>>&raquo;</a>
+            <a class="pag-link" href="<?php echo escaparHtml(resueltosHrefPagina(min($totalPaginas, $pagina + 1))); ?>" aria-label="Siguiente"<?php echo $pagina >= $totalPaginas ? ' tabindex="-1" aria-disabled="true"' : ''; ?>>&raquo;</a>
           </li>
         </ul>
       </nav>

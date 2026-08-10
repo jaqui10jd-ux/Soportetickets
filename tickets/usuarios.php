@@ -1,7 +1,7 @@
 <?php
 require_once 'includes/auth.php';
 require_once 'includes/funciones.php';
-requerirRol(['Administrador', 'Jefe de Informática']);
+requerirRol(array('Administrador', 'Jefe de Informática'));
 
 $usuario = usuarioActual();
 $esAdmin = esAdministrador();
@@ -10,13 +10,13 @@ $mensaje = '';
 $mensajeError = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $accionPost = $_POST['accion'] ?? '';
+    $accionPost = isset($_POST['accion']) ? $_POST['accion'] : '';
     try {
         if ($accionPost === 'crear') {
-            $u = trim($_POST['usuario'] ?? '');
-            $p = $_POST['password'] ?? '';
-            $n = trim($_POST['nombre_completo'] ?? '');
-            $r = (int) ($_POST['rol_id'] ?? 0);
+            $u = trim(isset($_POST['usuario']) ? $_POST['usuario'] : '');
+            $p = isset($_POST['password']) ? $_POST['password'] : '';
+            $n = trim(isset($_POST['nombre_completo']) ? $_POST['nombre_completo'] : '');
+            $r = (int) (isset($_POST['rol_id']) ? $_POST['rol_id'] : 0);
             if ($u === '' || $p === '' || $n === '' || $r <= 0) {
                 throw new InvalidArgumentException('Completa todos los campos obligatorios.');
             }
@@ -26,11 +26,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             crearUsuario($pdo, $u, $p, $n, $r);
             $mensaje = 'Usuario creado correctamente.';
         } elseif ($accionPost === 'editar') {
-            $idu = (int) ($_POST['id'] ?? 0);
-            $n = trim($_POST['nombre_completo'] ?? '');
-            $r = (int) ($_POST['rol_id'] ?? 0);
-            $a = (int) ($_POST['activo'] ?? 0);
-            $p = $_POST['password'] ?? '';
+            $idu = (int) (isset($_POST['id']) ? $_POST['id'] : 0);
+            $n = trim(isset($_POST['nombre_completo']) ? $_POST['nombre_completo'] : '');
+            $r = (int) (isset($_POST['rol_id']) ? $_POST['rol_id'] : 0);
+            $a = (int) (isset($_POST['activo']) ? $_POST['activo'] : 0);
+            $p = isset($_POST['password']) ? $_POST['password'] : '';
             if ($idu <= 0 || $n === '' || $r <= 0) {
                 throw new InvalidArgumentException('Datos inválidos.');
             }
@@ -38,7 +38,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!$target) {
                 throw new InvalidArgumentException('El usuario no existe.');
             }
-            if ($a === 0 && in_array($target['rol_nombre'], ['Administrador', 'Jefe de Informática'], true)) {
+            if ($a === 0 && in_array($target['rol_nombre'], array('Administrador', 'Jefe de Informática'), true)) {
                 $sql = "SELECT COUNT(*) FROM usuarios u INNER JOIN roles r ON r.id = u.rol_id
                         WHERE u.activo = 1 AND r.nombre IN ('Administrador', 'Jefe de Informática')";
                 $totalActivos = (int) $pdo->query($sql)->fetchColumn();
@@ -52,15 +52,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             actualizarUsuario($pdo, $idu, $n, $r, $a, $p !== '' ? $p : null);
             $mensaje = 'Usuario actualizado correctamente.';
         } elseif ($accionPost === 'desactivar') {
-            $idu = (int) ($_POST['id'] ?? 0);
+            $idu = (int) (isset($_POST['id']) ? $_POST['id'] : 0);
             desactivarUsuario($pdo, $idu, (int) $usuario['id']);
             $mensaje = 'Usuario desactivado.';
         } elseif ($accionPost === 'activar') {
-            $idu = (int) ($_POST['id'] ?? 0);
+            $idu = (int) (isset($_POST['id']) ? $_POST['id'] : 0);
             activarUsuario($pdo, $idu);
             $mensaje = 'Usuario activado.';
         }
-    } catch (Throwable $e) {
+    } catch (Exception $e) {
         $mensajeError = $e->getMessage();
     }
 }

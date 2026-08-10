@@ -23,9 +23,9 @@
  *   php reparar_encoding_tickets.php
  */
 
-require __DIR__ . '/../config/db.php';
+require dirname(__FILE__) . '/../config/db.php';
 
-$columnas = ['tsol', 'tpiso', 'tarea', 'tpro', 'coment', 'perit'];
+$columnas = array('tsol', 'tpiso', 'tarea', 'tpro', 'coment', 'perit');
 $dryRun   = in_array('--dry-run', $argv, true);
 
 echo "=== Reparación de encoding en tickets_soporte ===\n";
@@ -69,7 +69,7 @@ foreach ($columnas as $col) {
         $afectadas = $pdo->exec($sqlFix);
         $totalReparadas += $afectadas;
         echo " Reparadas: $afectadas.\n";
-    } catch (Throwable $e) {
+    } catch (Exception $e) {
         $totalErrores++;
         echo " ERROR: " . $e->getMessage() . "\n";
     }

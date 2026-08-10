@@ -12,7 +12,7 @@ $esAdmin = esAdministrador();
 // Preset de fecha activo: 'hoy', 'semana', 'semana-pasada', 'mes', '30',
 // 'todos' (sin filtro de fecha), 'personalizado' (fecha_desde/fecha_hasta manuales).
 $fechaPreset = isset($_GET['fecha_preset']) ? trim($_GET['fecha_preset']) : '';
-$presetsValidos = ['hoy', 'semana', 'semana-pasada', 'mes', '30', 'todos', 'personalizado'];
+$presetsValidos = array('hoy', 'semana', 'semana-pasada', 'mes', '30', 'todos', 'personalizado');
 if (!in_array($fechaPreset, $presetsValidos, true)) {
     $fechaPreset = '';
 }
@@ -28,31 +28,32 @@ if ($fechaHasta !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $fechaHasta)) {
 
 // Si no hay ningún filtro de fecha en la URL, default = semana actual (lun-dom).
 // Calculamos el rango server-side para que el primer render ya traiga la semana.
-function calcularRangoPreset(string $preset): array {
-    $hoy = new DateTimeImmutable('midnight', new DateTimeZone('America/Mexico_City'));
+function calcularRangoPreset($preset) {
+    $hoyTs = strtotime('today');
     switch ($preset) {
         case 'hoy':
-            return [$hoy->format('Y-m-d'), $hoy->format('Y-m-d')];
+            $f = date('Y-m-d', $hoyTs);
+            return array($f, $f);
         case 'semana':
             // Lunes de esta semana (ISO-8601: semana empieza lunes)
-            $lunes = $hoy->modify('monday this week');
-            $domingo = $lunes->modify('+6 days');
-            return [$lunes->format('Y-m-d'), $domingo->format('Y-m-d')];
+            $lunes = strtotime('monday this week', $hoyTs);
+            $domingo = strtotime('+6 days', $lunes);
+            return array(date('Y-m-d', $lunes), date('Y-m-d', $domingo));
         case 'semana-pasada':
-            $lunesPas = $hoy->modify('monday last week');
-            $domingoPas = $lunesPas->modify('+6 days');
-            return [$lunesPas->format('Y-m-d'), $domingoPas->format('Y-m-d')];
+            $lunesPas = strtotime('monday last week', $hoyTs);
+            $domingoPas = strtotime('+6 days', $lunesPas);
+            return array(date('Y-m-d', $lunesPas), date('Y-m-d', $domingoPas));
         case 'mes':
-            $primero = $hoy->modify('first day of this month');
-            $ultimo = $hoy->modify('last day of this month');
-            return [$primero->format('Y-m-d'), $ultimo->format('Y-m-d')];
+            $primero = strtotime('first day of this month', $hoyTs);
+            $ultimo = strtotime('last day of this month', $hoyTs);
+            return array(date('Y-m-d', $primero), date('Y-m-d', $ultimo));
         case '30':
-            $desde = $hoy->modify('-29 days');
-            return [$desde->format('Y-m-d'), $hoy->format('Y-m-d')];
+            $desde = strtotime('-29 days', $hoyTs);
+            return array(date('Y-m-d', $desde), date('Y-m-d', $hoyTs));
         case 'todos':
-            return ['', ''];
+            return array('', '');
         default:
-            return ['', ''];
+            return array('', '');
     }
 }
 
@@ -63,10 +64,10 @@ $presetEfectivo = $fechaPreset !== '' ? $fechaPreset : 'semana';
 if ($presetEfectivo === 'personalizado') {
     // mantener $fechaDesde/$fechaHasta como vienen
 } else {
-    [$fechaDesde, $fechaHasta] = calcularRangoPreset($presetEfectivo);
+    list($fechaDesde, $fechaHasta) = calcularRangoPreset($presetEfectivo);
 }
 
-$filtrosFechaParaQuery = [];
+$filtrosFechaParaQuery = array();
 if ($presetEfectivo !== 'todos') {
     if ($fechaDesde !== '') $filtrosFechaParaQuery['fecha_desde'] = $fechaDesde;
     if ($fechaHasta !== '') $filtrosFechaParaQuery['fecha_hasta'] = $fechaHasta;
@@ -74,13 +75,13 @@ if ($presetEfectivo !== 'todos') {
 
 // Filtro de estatus: 'pendientes' (A+B, default), 'A', 'B', 'C', 'todos' (A+B+C)
 $estatusFiltro = isset($_GET['estatus']) ? trim($_GET['estatus']) : 'pendientes';
-$estatusMap = [
-    'pendientes' => ['A', 'B'],
-    'A'          => ['A'],
-    'B'          => ['B'],
-    'C'          => ['C'],
-    'todos'      => ['A', 'B', 'C'],
-];
+$estatusMap = array(
+    'pendientes' => array('A', 'B'),
+    'A'          => array('A'),
+    'B'          => array('B'),
+    'C'          => array('C'),
+    'todos'      => array('A', 'B', 'C'),
+);
 if (!isset($estatusMap[$estatusFiltro])) {
     $estatusFiltro = 'pendientes';
 }
@@ -95,7 +96,7 @@ if (!$esAdmin) {
 }
 
 // Resumen textual del rango de fecha para mostrar en el trigger del date picker.
-function resumenRangoFecha(string $preset, string $fechaDesde, string $fechaHasta): string {
+function resumenRangoFecha($preset, $fechaDesde, $fechaHasta) {
     if ($preset === 'todos') return 'Sin filtro de fecha (todos)';
     if ($preset === 'personalizado') {
         if ($fechaDesde && $fechaHasta) return date('d/m/Y', strtotime($fechaDesde)) . ' → ' . date('d/m/Y', strtotime($fechaHasta));
@@ -108,12 +109,12 @@ function resumenRangoFecha(string $preset, string $fechaDesde, string $fechaHast
 }
 $resumenFecha = resumenRangoFecha($presetEfectivo, $fechaDesde, $fechaHasta);
 
-$accion = $_REQUEST['accion'] ?? '';
+$accion = isset($_REQUEST['accion']) ? $_REQUEST['accion'] : '';
 $id = isset($_REQUEST['id']) ? (int) $_REQUEST['id'] : 0;
 
-$metodo = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+$metodo = isset($_SERVER['REQUEST_METHOD']) ? $_SERVER['REQUEST_METHOD'] : 'GET';
 
-$errAuth = $_SESSION['error_auth'] ?? '';
+$errAuth = isset($_SESSION['error_auth']) ? $_SESSION['error_auth'] : '';
 unset($_SESSION['error_auth']);
 
 // Manejo de acciones POST (cerrar ticket)
@@ -221,10 +222,10 @@ $porPagina = 50;
 $pagina    = isset($_GET['page']) ? (int) $_GET['page'] : 1;
 if ($pagina < 1) $pagina = 1;
 
-$filtrosParaQuery = array_merge([
+$filtrosParaQuery = array_merge(array(
     'estatus'    => $estatusParaQuery,
     'usuario_id' => $usuarioFiltro > 0 ? $usuarioFiltro : null,
-], $filtrosFechaParaQuery);
+), $filtrosFechaParaQuery);
 
 $totalTickets  = contarTicketsFiltrados($pdoLocal, $filtrosParaQuery);
 $totalPaginas  = $totalTickets > 0 ? (int) ceil($totalTickets / $porPagina) : 1;
@@ -234,18 +235,19 @@ $offset = ($pagina - 1) * $porPagina;
 $tickets = obtenerTicketsFiltrados($pdoLocal, $filtrosParaQuery, $porPagina, $offset);
 
 // Query string base para los enlaces de paginación (preserva filtros).
-$qsBase = http_build_query(array_filter([
+$qsBase = http_build_query(array_filter(array(
     'estatus'     => $estatusFiltro !== 'pendientes' ? $estatusFiltro : null,
     'usuario_id'  => $usuarioFiltro > 0 ? $usuarioFiltro : null,
     'fecha_preset'=> $fechaPreset !== '' ? $fechaPreset : null,
     'fecha_desde' => ($presetEfectivo === 'personalizado' && $fechaDesde) ? $fechaDesde : null,
     'fecha_hasta' => ($presetEfectivo === 'personalizado' && $fechaHasta) ? $fechaHasta : null,
-]));
+)));
 
-$hrefPagina = function (int $p) use ($qsBase): string {
+function adminHrefPagina($p) {
+    global $qsBase;
     $qs = $qsBase . ($qsBase !== '' ? '&' : '') . 'page=' . $p;
     return 'admin.php' . ($qs !== '' ? '?' . $qs : '');
-};
+}
 
 $conteos = contarTicketsPorEstatus($pdoLocal);
 
@@ -254,38 +256,38 @@ if ($accion === 'cerrar' && $id > 0) {
     $ticketCerrar = obtenerTicketPorId($pdoLocal, $id);
 }
 
-$tecnicos = [];
+$tecnicos = array();
 try {
     $tecnicos = obtenerTecnicos($pdoLocal);
-} catch (Throwable $e) {
-    $tecnicos = [];
+} catch (Exception $e) {
+    $tecnicos = array();
 }
 
-$usuariosActivos = [];
+$usuariosActivos = array();
 if ($esAdmin) {
     try {
         $usuariosActivos = obtenerUsuarios($pdoLocal, true);
-    } catch (Throwable $e) {
-        $usuariosActivos = [];
+    } catch (Exception $e) {
+        $usuariosActivos = array();
     }
 }
 
-$opcionesEstatus = [
+$opcionesEstatus = array(
     'pendientes' => 'Pendientes (Abierto + En atención)',
     'A'          => 'Abierto',
     'B'          => 'En atención',
     'C'          => 'Cerrado',
     'todos'      => 'Todos',
-];
+);
 
-function textoEstatus(string $estatus): string
+function textoEstatus($estatus)
 {
-    return match ($estatus) {
-        'A' => 'Abierto',
-        'B' => 'En atención',
-        'C' => 'Cerrado',
-        default => $estatus,
-    };
+    switch ($estatus) {
+        case 'A': return 'Abierto';
+        case 'B': return 'En atención';
+        case 'C': return 'Cerrado';
+        default: return $estatus;
+    }
 }
 ?>
 <!DOCTYPE html>
@@ -622,13 +624,13 @@ function textoEstatus(string $estatus): string
       <h3>
         <i class="bi bi-list-task"></i>
         <?php
-          $titulos = [
+          $titulos = array(
               'pendientes' => 'Tickets pendientes',
               'A'          => 'Tickets abiertos',
               'B'          => 'Tickets en atención',
               'C'          => 'Tickets cerrados',
               'todos'      => 'Todos los tickets',
-          ];
+          );
           echo escaparHtml($titulos[$estatusFiltro]);
         ?>
         <span class="count"><?php echo count($tickets); ?></span>
@@ -706,7 +708,7 @@ function textoEstatus(string $estatus): string
                       //   * El ticket está En atención (B) pero sin dueño (legacy,
                       //     pre-migración). En ese caso, "atender" = tomar el ticket.
                       $puedeAtender = $usuario['rol_nombre'] !== 'Administrador'
-                          && in_array($ticket['estatus'], ['A', 'B'], true)
+                          && in_array($ticket['estatus'], array('A', 'B'), true)
                           && empty($ticket['asignado_a']);
                       // ¿Puede cerrar? Solo el dueño del ticket cuando ya está
                       // En atención (B) y es mío. El flujo es: Atender → Cerrar.
@@ -742,27 +744,27 @@ function textoEstatus(string $estatus): string
         <span class="pag-info">Página <strong><?php echo $pagina; ?></strong> de <strong><?php echo $totalPaginas; ?></strong> · <?php echo $totalTickets; ?> tickets</span>
         <ul class="pag-lista">
           <li class="pag-item<?php echo $pagina <= 1 ? ' disabled' : ''; ?>">
-            <a class="pag-link" href="<?php echo escaparHtml($hrefPagina(max(1, $pagina - 1))); ?>" aria-label="Anterior"<?php echo $pagina <= 1 ? ' tabindex="-1" aria-disabled="true"' : ''; ?>>&laquo;</a>
+            <a class="pag-link" href="<?php echo escaparHtml(adminHrefPagina(max(1, $pagina - 1))); ?>" aria-label="Anterior"<?php echo $pagina <= 1 ? ' tabindex="-1" aria-disabled="true"' : ''; ?>>&laquo;</a>
           </li>
           <?php
           // Mostrar ventana de páginas alrededor de la actual para no dibujar 50 botones.
           $inicio = max(1, $pagina - 4);
           $fin    = min($totalPaginas, $pagina + 4);
           if ($inicio > 1) {
-              echo '<li class="pag-item"><a class="pag-link" href="' . escaparHtml($hrefPagina(1)) . '">1</a></li>';
+              echo '<li class="pag-item"><a class="pag-link" href="' . escaparHtml(adminHrefPagina(1)) . '">1</a></li>';
               if ($inicio > 2) echo '<li class="pag-ellipsis"><span>…</span></li>';
           }
           for ($p = $inicio; $p <= $fin; $p++) {
               $activo = $p === $pagina ? ' active' : '';
-              echo '<li class="pag-item' . $activo . '"><a class="pag-link" href="' . escaparHtml($hrefPagina($p)) . '">' . $p . '</a></li>';
+              echo '<li class="pag-item' . $activo . '"><a class="pag-link" href="' . escaparHtml(adminHrefPagina($p)) . '">' . $p . '</a></li>';
           }
           if ($fin < $totalPaginas) {
               if ($fin < $totalPaginas - 1) echo '<li class="pag-ellipsis"><span>…</span></li>';
-              echo '<li class="pag-item"><a class="pag-link" href="' . escaparHtml($hrefPagina($totalPaginas)) . '">' . $totalPaginas . '</a></li>';
+              echo '<li class="pag-item"><a class="pag-link" href="' . escaparHtml(adminHrefPagina($totalPaginas)) . '">' . $totalPaginas . '</a></li>';
           }
           ?>
           <li class="pag-item<?php echo $pagina >= $totalPaginas ? ' disabled' : ''; ?>">
-            <a class="pag-link" href="<?php echo escaparHtml($hrefPagina(min($totalPaginas, $pagina + 1))); ?>" aria-label="Siguiente"<?php echo $pagina >= $totalPaginas ? ' tabindex="-1" aria-disabled="true"' : ''; ?>>&raquo;</a>
+            <a class="pag-link" href="<?php echo escaparHtml(adminHrefPagina(min($totalPaginas, $pagina + 1))); ?>" aria-label="Siguiente"<?php echo $pagina >= $totalPaginas ? ' tabindex="-1" aria-disabled="true"' : ''; ?>>&raquo;</a>
           </li>
         </ul>
       </nav>

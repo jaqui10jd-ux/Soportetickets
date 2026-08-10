@@ -3,9 +3,14 @@
  * Funciones / utilidades reutilizables para el sistema de tickets.
  *
  * Todas las consultas a la base de datos usan PDO prepared statements.
+ *
+ * Portado a PHP 5.2.6: sin sintaxis short array, sin ??, sin type hints de
+ * retorno, sin Throwable (se usa Exception), sin password_hash nativo (usar
+ * compat.php). PDO si esta disponible en 5.2.
  */
 
-require_once __DIR__ . '/../config/db.php';
+require_once dirname(__FILE__) . '/../config/db.php';
+require_once dirname(__FILE__) . '/../compat.php';
 
 // ============================================================
 // TICKETS
@@ -15,12 +20,12 @@ require_once __DIR__ . '/../config/db.php';
  * Obtiene tickets filtrados por estatus.
  *
  * @param PDO $pdo Conexión PDO activa.
- * @param string|array $estatus Estatus o lista de estatus ('A', ['A','B'], etc.)
+ * @param mixed $estatus Estatus o lista de estatus ('A', array('A','B'), etc.)
  * @return array Listado de tickets coincidentes.
  */
-function obtenerTicketsPorEstatus(PDO $pdo, $estatus): array
+function obtenerTicketsPorEstatus(PDO $pdo, $estatus)
 {
-    $params = [];
+    $params = array();
 
     if (is_array($estatus)) {
         $placeholders = implode(',', array_fill(0, count($estatus), '?'));
@@ -34,7 +39,7 @@ function obtenerTicketsPorEstatus(PDO $pdo, $estatus): array
                 FROM tickets_soporte
                 WHERE estatus = ?
                 ORDER BY fecha DESC";
-        $params = [$estatus];
+        $params = array($estatus);
     }
 
     $stmt = $pdo->prepare($sql);
@@ -45,15 +50,10 @@ function obtenerTicketsPorEstatus(PDO $pdo, $estatus): array
 
 /**
  * Obtiene tickets filtrados por estatus y por fecha de apertura (día exacto).
- *
- * @param PDO $pdo
- * @param string|array $estatus
- * @param string|null $fecha  Y-m-d o null para no filtrar
- * @return array
  */
-function obtenerTicketsPorEstatusYFecha(PDO $pdo, $estatus, ?string $fecha): array
+function obtenerTicketsPorEstatusYFecha(PDO $pdo, $estatus, $fecha)
 {
-    $params = is_array($estatus) ? array_values($estatus) : [$estatus];
+    $params = is_array($estatus) ? array_values($estatus) : array($estatus);
     $placeholders = is_array($estatus)
         ? implode(',', array_fill(0, count($estatus), '?'))
         : '?';
@@ -77,18 +77,11 @@ function obtenerTicketsPorEstatusYFecha(PDO $pdo, $estatus, ?string $fecha): arr
 /**
  * Obtiene tickets aplicando filtros opcionales combinables:
  * estatus (array), usuario (asignado_a), fecha de apertura exacta o rango.
- *
- * @param PDO $pdo
- * @param array $filtros  Claves: 'estatus' (array|string), 'usuario_id' (int),
- *                        'fecha' (Y-m-d), 'fecha_desde', 'fecha_hasta'.
- * @param int|null $limit   Para paginación: cuántos registros devolver.
- * @param int $offset       Para paginación: desde qué registro empezar.
- * @return array
  */
-function obtenerTicketsFiltrados(PDO $pdo, array $filtros = [], ?int $limit = null, int $offset = 0): array
+function obtenerTicketsFiltrados(PDO $pdo, $filtros = array(), $limit = null, $offset = 0)
 {
-    $estatus = $filtros['estatus'] ?? ['A', 'B'];
-    $params = is_array($estatus) ? array_values($estatus) : [$estatus];
+    $estatus = isset($filtros['estatus']) ? $filtros['estatus'] : array('A', 'B');
+    $params = is_array($estatus) ? array_values($estatus) : array($estatus);
     $placeholders = is_array($estatus)
         ? implode(',', array_fill(0, count($estatus), '?'))
         : '?';
@@ -106,7 +99,6 @@ function obtenerTicketsFiltrados(PDO $pdo, array $filtros = [], ?int $limit = nu
         $sql .= " AND t.asignado_a = ?";
         $params[] = (int) $filtros['usuario_id'];
     }
-    // Modo día exacto (fecha) o rango (fecha_desde / fecha_hasta).
     if (!empty($filtros['fecha_desde']) && !empty($filtros['fecha_hasta'])) {
         $sql .= " AND DATE(t.fecha) BETWEEN ? AND ?";
         $params[] = $filtros['fecha_desde'];
@@ -135,12 +127,11 @@ function obtenerTicketsFiltrados(PDO $pdo, array $filtros = [], ?int $limit = nu
 
 /**
  * Cuenta cuántos tickets hay con los mismos filtros de obtenerTicketsFiltrados.
- * Útil para calcular el total de páginas del paginado.
  */
-function contarTicketsFiltrados(PDO $pdo, array $filtros = []): int
+function contarTicketsFiltrados(PDO $pdo, $filtros = array())
 {
-    $estatus = $filtros['estatus'] ?? ['A', 'B'];
-    $params = is_array($estatus) ? array_values($estatus) : [$estatus];
+    $estatus = isset($filtros['estatus']) ? $filtros['estatus'] : array('A', 'B');
+    $params = is_array($estatus) ? array_values($estatus) : array($estatus);
     $placeholders = is_array($estatus)
         ? implode(',', array_fill(0, count($estatus), '?'))
         : '?';
@@ -174,7 +165,7 @@ function contarTicketsFiltrados(PDO $pdo, array $filtros = []): int
 /**
  * Obtiene un ticket por su ID.
  */
-function obtenerTicketPorId(PDO $pdo, int $id): ?array
+function obtenerTicketPorId(PDO $pdo, $id)
 {
     $sql = "SELECT id, tsol, text, tpiso, tarea, tpro, estatus, fecha, fechater, coment, perit, asignado_a, cerrado_por
             FROM tickets_soporte
@@ -182,34 +173,29 @@ function obtenerTicketPorId(PDO $pdo, int $id): ?array
             LIMIT 1";
 
     $stmt = $pdo->prepare($sql);
-    $stmt->execute([$id]);
+    $stmt->execute(array($id));
 
     $ticket = $stmt->fetch();
 
-    return $ticket ?: null;
+    return $ticket ? $ticket : null;
 }
 
 /**
  * Inserta un nuevo ticket con estatus 'A' y registra historial 'creado'.
- *
- * @param PDO $pdo
- * @param array $datos  tsol, text, tpiso, tarea, tpro.
- * @param int|null $usuario_id  ID del usuario que crea (null si es anónimo desde index.php).
- * @return int ID generado por la inserción.
  */
-function insertarTicket(PDO $pdo, array $datos, ?int $usuario_id = null): int
+function insertarTicket(PDO $pdo, $datos, $usuario_id = null)
 {
     $sql = "INSERT INTO tickets_soporte (tsol, text, tpiso, tarea, tpro, estatus, fecha)
             VALUES (?, ?, ?, ?, ?, 'A', NOW())";
 
     $stmt = $pdo->prepare($sql);
-    $stmt->execute([
-        $datos['tsol']  ?? null,
-        $datos['text']  ?? null,
-        $datos['tpiso'] ?? null,
-        $datos['tarea'] ?? null,
-        $datos['tpro']  ?? null,
-    ]);
+    $stmt->execute(array(
+        isset($datos['tsol'])  ? $datos['tsol']  : null,
+        isset($datos['text'])  ? $datos['text']  : null,
+        isset($datos['tpiso']) ? $datos['tpiso'] : null,
+        isset($datos['tarea']) ? $datos['tarea'] : null,
+        isset($datos['tpro'])  ? $datos['tpro']  : null,
+    ));
 
     $id = (int) $pdo->lastInsertId();
     registrarHistorial($pdo, $id, $usuario_id, 'creado', null);
@@ -218,30 +204,15 @@ function insertarTicket(PDO $pdo, array $datos, ?int $usuario_id = null): int
 
 /**
  * Actualiza el estatus de un ticket y registra historial.
- *
- * Si el paso es A → B (abierto → en atención), también asigna el ticket
- * al usuario indicado y registra 'asignado' + 'en_atencion' en el historial.
- *
- * @param PDO $pdo
- * @param int $id
- * @param string $estatus  Nuevo estatus ('A', 'B', 'C').
- * @param int|null $usuario_id  Usuario que realiza el cambio.
- * @param string|null $comentario
- * @return bool True si se actualizó al menos una fila.
  */
-function actualizarEstatusTicket(PDO $pdo, int $id, string $estatus, ?int $usuario_id = null, ?string $comentario = null): bool
+function actualizarEstatusTicket(PDO $pdo, $id, $estatus, $usuario_id = null, $comentario = null)
 {
-    // Verificar estatus previo para decidir si se asigna
     $stmtPrev = $pdo->prepare("SELECT estatus FROM tickets_soporte WHERE id = ?");
-    $stmtPrev->execute([$id]);
+    $stmtPrev->execute(array($id));
     $estatusPrevio = $stmtPrev->fetchColumn();
 
-    // Si pasamos a B y el ticket no tiene dueño (asignado_a NULL), se lo
-    // asignamos al usuario actual. Cubre tanto A→B (flujo normal) como
-    // B huérfano→B con dueño (tickets pre-migración que estaban En atención
-    // sin ingeniero asignado).
     $stmtAsig = $pdo->prepare("SELECT asignado_a FROM tickets_soporte WHERE id = ?");
-    $stmtAsig->execute([$id]);
+    $stmtAsig->execute(array($id));
     $asignadoActual = $stmtAsig->fetchColumn();
 
     if ($estatus === 'B' && $usuario_id !== null && empty($asignadoActual)) {
@@ -250,7 +221,7 @@ function actualizarEstatusTicket(PDO $pdo, int $id, string $estatus, ?int $usuar
                 SET estatus = ?, asignado_a = ?
                 WHERE id = ?";
         $stmt = $pdo->prepare($sql);
-        $stmt->execute([$estatus, $usuario_id, $id]);
+        $stmt->execute(array($estatus, $usuario_id, $id));
         if ($esNuevaAsignacion) {
             registrarHistorial($pdo, $id, $usuario_id, 'asignado', $comentario);
         }
@@ -258,7 +229,7 @@ function actualizarEstatusTicket(PDO $pdo, int $id, string $estatus, ?int $usuar
     } else {
         $sql = "UPDATE tickets_soporte SET estatus = ? WHERE id = ?";
         $stmt = $pdo->prepare($sql);
-        $stmt->execute([$estatus, $id]);
+        $stmt->execute(array($estatus, $id));
         if ($estatus === 'B') {
             registrarHistorial($pdo, $id, $usuario_id, 'en_atencion', $comentario);
         }
@@ -269,24 +240,15 @@ function actualizarEstatusTicket(PDO $pdo, int $id, string $estatus, ?int $usuar
 
 /**
  * Cierra un ticket guardando los datos de cierre.
- * Conserva la escritura de `perit` (texto) por compatibilidad con reportes
- * existentes y añade `cerrado_por` (FK) + historial 'cerrado'.
- *
- * @param PDO $pdo
- * @param int $id
- * @param string $perit  Nombre del técnico (texto histórico, como antes).
- * @param string $coment Comentario de cierre.
- * @param int|null $usuario_id  Usuario que cierra (FK a usuarios.id).
- * @return bool
  */
-function cerrarTicket(PDO $pdo, int $id, string $perit, string $coment, ?int $usuario_id = null): bool
+function cerrarTicket(PDO $pdo, $id, $perit, $coment, $usuario_id = null)
 {
     $sql = "UPDATE tickets_soporte
             SET estatus = 'C', perit = ?, coment = ?, fechater = NOW(), cerrado_por = ?
             WHERE id = ?";
 
     $stmt = $pdo->prepare($sql);
-    $stmt->execute([$perit, $coment, $usuario_id, $id]);
+    $stmt->execute(array($perit, $coment, $usuario_id, $id));
 
     registrarHistorial($pdo, $id, $usuario_id, 'cerrado', $coment);
 
@@ -294,19 +256,9 @@ function cerrarTicket(PDO $pdo, int $id, string $perit, string $coment, ?int $us
 }
 
 /**
- * Obtiene los tickets cerrados (estatus='C') aplicando filtros opcionales
- * de fecha (apertura o cierre) y de ingeniero que resolvió.
- *
- * @param PDO $pdo
- * @param array $filtros  Claves posibles:
- *                       - 'fecha_desde' (Y-m-d)  Filtra por fecha de CIERRE (fechater).
- *                       - 'fecha_hasta' (Y-m-d)
- *                       - 'ingeniero_id' (int)    Filtra por cerrado_por.
- * @param int|null $limit   Para paginación: cuántos registros devolver.
- * @param int $offset       Para paginación: desde qué registro empezar.
- * @return array
+ * Obtiene los tickets cerrados (estatus='C') aplicando filtros opcionales.
  */
-function obtenerTicketsResueltos(PDO $pdo, array $filtros = [], ?int $limit = null, int $offset = 0): array
+function obtenerTicketsResueltos(PDO $pdo, $filtros = array(), $limit = null, $offset = 0)
 {
     $sql = "SELECT t.id, t.tsol, t.tarea, t.fecha, t.fechater, t.perit, t.coment,
                    t.cerrado_por, t.asignado_a,
@@ -317,7 +269,7 @@ function obtenerTicketsResueltos(PDO $pdo, array $filtros = [], ?int $limit = nu
             LEFT JOIN usuarios u_asig ON u_asig.id = t.asignado_a
             WHERE t.estatus = 'C'";
 
-    $params = [];
+    $params = array();
 
     if (!empty($filtros['fecha_desde'])) {
         $sql .= " AND DATE(t.fechater) >= ?";
@@ -344,13 +296,12 @@ function obtenerTicketsResueltos(PDO $pdo, array $filtros = [], ?int $limit = nu
 }
 
 /**
- * Cuenta cuántos tickets resueltos hay con los mismos filtros de
- * obtenerTicketsResueltos. Para paginación.
+ * Cuenta cuántos tickets resueltos hay con los mismos filtros.
  */
-function contarTicketsResueltos(PDO $pdo, array $filtros = []): int
+function contarTicketsResueltos(PDO $pdo, $filtros = array())
 {
     $sql = "SELECT COUNT(*) FROM tickets_soporte t WHERE t.estatus = 'C'";
-    $params = [];
+    $params = array();
 
     if (!empty($filtros['fecha_desde'])) {
         $sql .= " AND DATE(t.fechater) >= ?";
@@ -372,14 +323,12 @@ function contarTicketsResueltos(PDO $pdo, array $filtros = []): int
 
 /**
  * Cuenta cuántos tickets hay por cada estatus. Útil para dashboard.
- *
- * @return array  ['A' => int, 'B' => int, 'C' => int]
  */
-function contarTicketsPorEstatus(PDO $pdo): array
+function contarTicketsPorEstatus(PDO $pdo)
 {
     $sql = "SELECT estatus, COUNT(*) AS n FROM tickets_soporte GROUP BY estatus";
     $stmt = $pdo->query($sql);
-    $out = ['A' => 0, 'B' => 0, 'C' => 0];
+    $out = array('A' => 0, 'B' => 0, 'C' => 0);
     foreach ($stmt->fetchAll() as $fila) {
         $out[$fila['estatus']] = (int) $fila['n'];
     }
@@ -394,14 +343,14 @@ function contarTicketsPorEstatus(PDO $pdo): array
  * Registra un evento en el historial de un ticket. No lanza excepción si la
  * tabla no existe (modo defensivo para pre-migración).
  */
-function registrarHistorial(PDO $pdo, int $ticket_id, ?int $usuario_id, string $accion, ?string $comentario = null): void
+function registrarHistorial(PDO $pdo, $ticket_id, $usuario_id, $accion, $comentario = null)
 {
     try {
         $sql = "INSERT INTO tickets_historial (ticket_id, usuario_id, accion, comentario, fecha)
                 VALUES (?, ?, ?, ?, NOW())";
         $stmt = $pdo->prepare($sql);
-        $stmt->execute([$ticket_id, $usuario_id, $accion, $comentario]);
-    } catch (Throwable $e) {
+        $stmt->execute(array($ticket_id, $usuario_id, $accion, $comentario));
+    } catch (Exception $e) {
         error_log('registrarHistorial falló: ' . $e->getMessage());
     }
 }
@@ -409,7 +358,7 @@ function registrarHistorial(PDO $pdo, int $ticket_id, ?int $usuario_id, string $
 /**
  * Devuelve el historial completo de un ticket, con el nombre del usuario.
  */
-function obtenerHistorialTicket(PDO $pdo, int $ticket_id): array
+function obtenerHistorialTicket(PDO $pdo, $ticket_id)
 {
     try {
         $sql = "SELECT h.accion, h.comentario, h.fecha,
@@ -419,10 +368,10 @@ function obtenerHistorialTicket(PDO $pdo, int $ticket_id): array
                 WHERE h.ticket_id = ?
                 ORDER BY h.fecha ASC, h.id ASC";
         $stmt = $pdo->prepare($sql);
-        $stmt->execute([$ticket_id]);
+        $stmt->execute(array($ticket_id));
         return $stmt->fetchAll();
-    } catch (Throwable $e) {
-        return [];
+    } catch (Exception $e) {
+        return array();
     }
 }
 
@@ -430,7 +379,7 @@ function obtenerHistorialTicket(PDO $pdo, int $ticket_id): array
 // ROLES
 // ============================================================
 
-function obtenerRoles(PDO $pdo): array
+function obtenerRoles(PDO $pdo)
 {
     $sql = "SELECT r.id, r.nombre, r.descripcion, r.es_seed, r.created_at,
                    (SELECT COUNT(*) FROM usuarios u WHERE u.rol_id = r.id) AS total_usuarios
@@ -439,37 +388,33 @@ function obtenerRoles(PDO $pdo): array
     return $pdo->query($sql)->fetchAll();
 }
 
-function obtenerRolPorId(PDO $pdo, int $id): ?array
+function obtenerRolPorId(PDO $pdo, $id)
 {
     $stmt = $pdo->prepare("SELECT id, nombre, descripcion, es_seed FROM roles WHERE id = ?");
-    $stmt->execute([$id]);
+    $stmt->execute(array($id));
     $fila = $stmt->fetch();
-    return $fila ?: null;
+    return $fila ? $fila : null;
 }
 
-function crearRol(PDO $pdo, string $nombre, string $descripcion = ''): int
+function crearRol(PDO $pdo, $nombre, $descripcion = '')
 {
-    $stmt = $pdo->prepare("INSERT INTO roles (nombre, descripcion, es_seed) VALUES (?, ?, 0)");
-    $stmt->execute([trim($nombre), trim($descripcion)]);
+    $stmt = $pdo->prepare("INSERT INTO roles (nombre, descripcion, es_seed, created_at) VALUES (?, ?, 0, NOW())");
+    $stmt->execute(array(trim($nombre), trim($descripcion)));
     return (int) $pdo->lastInsertId();
 }
 
-function actualizarRol(PDO $pdo, int $id, string $nombre, string $descripcion): bool
+function actualizarRol(PDO $pdo, $id, $nombre, $descripcion)
 {
     $stmt = $pdo->prepare("UPDATE roles SET nombre = ?, descripcion = ? WHERE id = ?");
-    $stmt->execute([trim($nombre), trim($descripcion), $id]);
+    $stmt->execute(array(trim($nombre), trim($descripcion), $id));
     return $stmt->rowCount() > 0;
 }
 
 /**
- * Elimina un rol. Aplica reglas de seguridad:
- *   - No se pueden eliminar roles seed (es_seed=1).
- *   - No se puede eliminar un rol con usuarios asignados.
- *   - No se puede eliminar el rol del usuario actual.
- *
+ * Elimina un rol. Aplica reglas de seguridad.
  * Lanza InvalidArgumentException si se viola una regla.
  */
-function eliminarRol(PDO $pdo, int $id, int $usuarioActualId): bool
+function eliminarRol(PDO $pdo, $id, $usuarioActualId)
 {
     $rol = obtenerRolPorId($pdo, $id);
     if (!$rol) {
@@ -480,13 +425,13 @@ function eliminarRol(PDO $pdo, int $id, int $usuarioActualId): bool
     }
 
     $stmt = $pdo->prepare("SELECT COUNT(*) FROM usuarios WHERE rol_id = ?");
-    $stmt->execute([$id]);
+    $stmt->execute(array($id));
     if ((int) $stmt->fetchColumn() > 0) {
         throw new InvalidArgumentException('No se puede eliminar: hay usuarios con este rol.');
     }
 
     $stmt = $pdo->prepare("DELETE FROM roles WHERE id = ?");
-    $stmt->execute([$id]);
+    $stmt->execute(array($id));
     return $stmt->rowCount() > 0;
 }
 
@@ -494,7 +439,7 @@ function eliminarRol(PDO $pdo, int $id, int $usuarioActualId): bool
 // USUARIOS
 // ============================================================
 
-function obtenerUsuarios(PDO $pdo, bool $soloActivos = false): array
+function obtenerUsuarios(PDO $pdo, $soloActivos = false)
 {
     $sql = "SELECT u.id, u.usuario, u.nombre_completo, u.rol_id, u.activo, u.es_seed, u.created_at,
                    r.nombre AS rol_nombre
@@ -507,7 +452,7 @@ function obtenerUsuarios(PDO $pdo, bool $soloActivos = false): array
     return $pdo->query($sql)->fetchAll();
 }
 
-function obtenerUsuarioPorId(PDO $pdo, int $id): ?array
+function obtenerUsuarioPorId(PDO $pdo, $id)
 {
     $sql = "SELECT u.id, u.usuario, u.password_hash, u.nombre_completo, u.rol_id, u.activo, u.es_seed,
                    r.nombre AS rol_nombre
@@ -515,48 +460,45 @@ function obtenerUsuarioPorId(PDO $pdo, int $id): ?array
             INNER JOIN roles r ON r.id = u.rol_id
             WHERE u.id = ?";
     $stmt = $pdo->prepare($sql);
-    $stmt->execute([$id]);
+    $stmt->execute(array($id));
     $fila = $stmt->fetch();
-    return $fila ?: null;
+    return $fila ? $fila : null;
 }
 
-function crearUsuario(PDO $pdo, string $usuario, string $password, string $nombreCompleto, int $rolId): int
+function crearUsuario(PDO $pdo, $usuario, $password, $nombreCompleto, $rolId)
 {
     $hash = password_hash($password, PASSWORD_BCRYPT);
-    $stmt = $pdo->prepare("INSERT INTO usuarios (usuario, password_hash, nombre_completo, rol_id, activo, es_seed)
-                           VALUES (?, ?, ?, ?, 1, 0)");
-    $stmt->execute([trim($usuario), $hash, trim($nombreCompleto), $rolId]);
+    $stmt = $pdo->prepare("INSERT INTO usuarios (usuario, password_hash, nombre_completo, rol_id, activo, es_seed, created_at, updated_at)
+                           VALUES (?, ?, ?, ?, 1, 0, NOW(), NOW())");
+    $stmt->execute(array(trim($usuario), $hash, trim($nombreCompleto), $rolId));
     return (int) $pdo->lastInsertId();
 }
 
 /**
  * Actualiza un usuario. Si $nuevoPassword es null o vacío, no se cambia la contraseña.
  */
-function actualizarUsuario(PDO $pdo, int $id, string $nombreCompleto, int $rolId, int $activo, ?string $nuevoPassword = null): bool
+function actualizarUsuario(PDO $pdo, $id, $nombreCompleto, $rolId, $activo, $nuevoPassword = null)
 {
     if ($nuevoPassword !== null && $nuevoPassword !== '') {
         $hash = password_hash($nuevoPassword, PASSWORD_BCRYPT);
         $stmt = $pdo->prepare("UPDATE usuarios
                                SET nombre_completo = ?, rol_id = ?, activo = ?, password_hash = ?
                                WHERE id = ?");
-        $stmt->execute([trim($nombreCompleto), $rolId, $activo, $hash, $id]);
+        $stmt->execute(array(trim($nombreCompleto), $rolId, $activo, $hash, $id));
     } else {
         $stmt = $pdo->prepare("UPDATE usuarios
                                SET nombre_completo = ?, rol_id = ?, activo = ?
                                WHERE id = ?");
-        $stmt->execute([trim($nombreCompleto), $rolId, $activo, $id]);
+        $stmt->execute(array(trim($nombreCompleto), $rolId, $activo, $id));
     }
     return $stmt->rowCount() > 0;
 }
 
 /**
- * Desactiva (soft delete) un usuario. Aplica reglas de seguridad:
- *   - No se puede desactivar a uno mismo.
- *   - No se puede desactivar al último administrador activo.
- *
+ * Desactiva (soft delete) un usuario. Aplica reglas de seguridad.
  * Lanza InvalidArgumentException si se viola una regla.
  */
-function desactivarUsuario(PDO $pdo, int $id, int $usuarioActualId): bool
+function desactivarUsuario(PDO $pdo, $id, $usuarioActualId)
 {
     if ($id === $usuarioActualId) {
         throw new InvalidArgumentException('No puedes desactivar tu propia cuenta.');
@@ -568,7 +510,7 @@ function desactivarUsuario(PDO $pdo, int $id, int $usuarioActualId): bool
     }
 
     // Si es admin o jefe, verificar que quede al menos uno activo
-    if (in_array($u['rol_nombre'], ['Administrador', 'Jefe de Informática'], true)) {
+    if (in_array($u['rol_nombre'], array('Administrador', 'Jefe de Informática'), true)) {
         $sql = "SELECT COUNT(*) FROM usuarios u
                 INNER JOIN roles r ON r.id = u.rol_id
                 WHERE u.activo = 1 AND r.nombre IN ('Administrador', 'Jefe de Informática')";
@@ -579,22 +521,21 @@ function desactivarUsuario(PDO $pdo, int $id, int $usuarioActualId): bool
     }
 
     $stmt = $pdo->prepare("UPDATE usuarios SET activo = 0 WHERE id = ?");
-    $stmt->execute([$id]);
+    $stmt->execute(array($id));
     return $stmt->rowCount() > 0;
 }
 
-function activarUsuario(PDO $pdo, int $id): bool
+function activarUsuario(PDO $pdo, $id)
 {
     $stmt = $pdo->prepare("UPDATE usuarios SET activo = 1 WHERE id = ?");
-    $stmt->execute([$id]);
+    $stmt->execute(array($id));
     return $stmt->rowCount() > 0;
 }
 
 /**
  * Devuelve los usuarios activos con rol 'Ingeniero' (id + nombre_completo).
- * Reemplaza el arreglo hardcodeado `$tecnicos` de admin.php.
  */
-function obtenerTecnicos(PDO $pdo): array
+function obtenerTecnicos(PDO $pdo)
 {
     $sql = "SELECT u.id, u.nombre_completo
             FROM usuarios u
@@ -608,12 +549,12 @@ function obtenerTecnicos(PDO $pdo): array
 /**
  * Devuelve el nombre completo de un usuario por su ID (lookup para reportes).
  */
-function obtenerNombreUsuario(PDO $pdo, int $id): string
+function obtenerNombreUsuario(PDO $pdo, $id)
 {
     $stmt = $pdo->prepare("SELECT nombre_completo FROM usuarios WHERE id = ?");
-    $stmt->execute([$id]);
+    $stmt->execute(array($id));
     $fila = $stmt->fetchColumn();
-    return $fila ?: '';
+    return $fila ? $fila : '';
 }
 
 // ============================================================
@@ -623,7 +564,7 @@ function obtenerNombreUsuario(PDO $pdo, int $id): string
 /**
  * Escapa texto para su impresión segura en HTML.
  */
-function escaparHtml(?string $texto): string
+function escaparHtml($texto)
 {
-    return htmlspecialchars($texto ?? '', ENT_QUOTES | ENT_HTML5, 'UTF-8');
+    return htmlspecialchars($texto === null ? '' : $texto, ENT_QUOTES, 'UTF-8');
 }

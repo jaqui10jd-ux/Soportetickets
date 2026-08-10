@@ -1,20 +1,20 @@
 <?php
 require_once 'includes/auth.php';
 require_once 'includes/funciones.php';
-requerirRol(['Administrador', 'Jefe de Informática']);
+requerirRol(array('Administrador', 'Jefe de Informática'));
 
 $usuario = usuarioActual();
 $esAdmin = esAdministrador();
 
-$accion = $_REQUEST['accion'] ?? '';
+$accion = isset($_REQUEST['accion']) ? $_REQUEST['accion'] : '';
 $id = isset($_REQUEST['id']) ? (int) $_REQUEST['id'] : 0;
 $mensaje = '';
 $mensajeError = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $accionPost = $_POST['accion'] ?? '';
-    $nombre = trim($_POST['nombre'] ?? '');
-    $descripcion = trim($_POST['descripcion'] ?? '');
+    $accionPost = isset($_POST['accion']) ? $_POST['accion'] : '';
+    $nombre = trim(isset($_POST['nombre']) ? $_POST['nombre'] : '');
+    $descripcion = trim(isset($_POST['descripcion']) ? $_POST['descripcion'] : '');
 
     try {
         if ($accionPost === 'crear') {
@@ -24,7 +24,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             crearRol($pdo, $nombre, $descripcion);
             $mensaje = 'Rol creado correctamente.';
         } elseif ($accionPost === 'editar') {
-            $idRol = (int) ($_POST['id'] ?? 0);
+            $idRol = (int) (isset($_POST['id']) ? $_POST['id'] : 0);
             if ($idRol <= 0) {
                 throw new InvalidArgumentException('ID inválido.');
             }
@@ -44,11 +44,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $mensaje = 'Rol actualizado correctamente.';
             }
         } elseif ($accionPost === 'eliminar') {
-            $idRol = (int) ($_POST['id'] ?? 0);
+            $idRol = (int) (isset($_POST['id']) ? $_POST['id'] : 0);
             eliminarRol($pdo, $idRol, (int) $usuario['id']);
             $mensaje = 'Rol eliminado correctamente.';
         }
-    } catch (Throwable $e) {
+    } catch (Exception $e) {
         $mensajeError = $e->getMessage();
     }
 }

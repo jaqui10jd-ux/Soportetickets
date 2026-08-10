@@ -6,7 +6,7 @@
 
 $uri = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
 $uri = urldecode($uri);
-$public = __DIR__;
+$public = dirname(__FILE__);
 $file = $public . $uri;
 
 // Si pide la raíz, servir index.php
@@ -29,7 +29,7 @@ if (file_exists($file) && is_file($file) && pathinfo($file, PATHINFO_EXTENSION) 
 if (file_exists($public . '/index.php')) {
     require $public . '/index.php';
 } else {
-    http_response_code(404);
+    header('HTTP/1.1 404 Not Found');
     echo 'No se encontró el recurso solicitado.';
 }
 

@@ -23,7 +23,7 @@
  *   php migrar_perit_a_usuarios.php
  */
 
-require __DIR__ . '/../config/db.php';
+require dirname(__FILE__) . '/../config/db.php';
 
 $dryRun = in_array('--dry-run', $argv, true);
 
@@ -31,14 +31,14 @@ echo "=== Migración perit → cerrado_por / asignado_a ===\n";
 echo "Modo: " . ($dryRun ? "DRY-RUN (no modifica)" : "APLICAR cambios") . "\n\n";
 
 // Mapeo manual para typos/variantes conocidos que no matchean exacto.
-$mapeoManual = [
+$mapeoManual = array(
     'Jaqueline Damian Pedraza' => 8,  // Jacqueline (con c) → id=8
-];
+);
 
 // Traer todos los usuarios con su nombre normalizado para matcheo rápido.
 $usuarios = $pdo->query("SELECT id, LOWER(TRIM(nombre_completo)) AS nombre_norm, nombre_completo
                          FROM usuarios")->fetchAll();
-$porNombre = [];
+$porNombre = array();
 foreach ($usuarios as $u) {
     $porNombre[$u['nombre_norm']] = (int) $u['id'];
 }
@@ -62,7 +62,7 @@ foreach ($perits as $r) {
     $n       = (int) $r['n'];
     $peritNorm = strtolower(trim($perit));
 
-    $usuarioId = $porNombre[$peritNorm] ?? ($mapeoManual[$perit] ?? null);
+    $usuarioId = isset($porNombre[$peritNorm]) ? $porNombre[$peritNorm] : (isset($mapeoManual[$perit]) ? $mapeoManual[$perit] : null);
 
     if ($usuarioId === null) {
         echo "  SIN MATCH: [{$perit}] -> {$n} tickets (queda con cerrado_por=NULL)\n";
@@ -82,11 +82,28 @@ foreach ($perits as $r) {
             WHERE estatus = 'C'
               AND perit = ?
               AND cerrado_por IS NULL";
-    $stmt = $pdo->prepare($sql);
-    $stmt->execute([$usuarioId, $usuarioId, $perit]);
-    $afectadas = $stmt->rowCount();
-    $totalMigrados += $afectadas;
-    echo "  APLICADO: [{$perit}] -> usuario_id={$usuarioId} ({$afectadas} filas actualizadas)\n";
+
+    // Verificar primero que el usuario_id existe en la tabla usuarios.
+    // Si no existe (p.ej. mapeo manual obsoleto o usuario borrado), reportarlo
+    // y saltar este perit en vez de abortar toda la migración con un 1452.
+    $check = $pdo->prepare("SELECT 1 FROM usuarios WHERE id = ?");
+    $check->execute(array($usuarioId));
+    if (!$check->fetchColumn()) {
+        echo "  FK INVALIDA: [{$perit}] -> usuario_id={$usuarioId} NO existe en `usuarios` ({$n} tickets saltados)\n";
+        $totalSinMatch += $n;
+        continue;
+    }
+
+    try {
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute(array($usuarioId, $usuarioId, $perit));
+        $afectadas = $stmt->rowCount();
+        $totalMigrados += $afectadas;
+        echo "  APLICADO: [{$perit}] -> usuario_id={$usuarioId} ({$afectadas} filas actualizadas)\n";
+    } catch (PDOException $e) {
+        echo "  ERROR al aplicar [{$perit}] -> usuario_id={$usuarioId}: " . $e->getMessage() . "\n";
+        $totalSinMatch += $n;
+    }
 }
 
 echo "\nResumen:\n";

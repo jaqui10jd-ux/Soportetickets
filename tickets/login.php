@@ -15,12 +15,8 @@ $error = '';
  * Devuelve true si las credenciales son válidas y el usuario está activo.
  * Devuelve null si la tabla no existe o está vacía (señal para usar fallback).
  * Devuelve false si la tabla existe pero las credenciales no coinciden.
- *
- * @param string $usuario
- * @param string $password
- * @return bool|null
  */
-function autenticarConBD(string $usuario, string $password): ?bool
+function autenticarConBD($usuario, $password)
 {
     global $pdo;
 
@@ -38,7 +34,7 @@ function autenticarConBD(string $usuario, string $password): ?bool
                 WHERE u.usuario = ?
                 LIMIT 1";
         $stmt = $pdo->prepare($sql);
-        $stmt->execute([$usuario]);
+        $stmt->execute(array($usuario));
         $fila = $stmt->fetch();
 
         if (!$fila) {
@@ -60,7 +56,7 @@ function autenticarConBD(string $usuario, string $password): ?bool
         $_SESSION['rol_nombre']      = $fila['rol_nombre'];
 
         return true;
-    } catch (Throwable $e) {
+    } catch (Exception $e) {
         // Si la tabla no existe o falla la consulta, devolvemos null para
         // permitir el fallback hardcodeado y no bloquear producción.
         error_log('auth BD falló: ' . $e->getMessage());
@@ -197,7 +193,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         <label for="usu" class="form-label">Usuario</label>
         <input type="text" class="form-control" id="usu" name="usu"
                placeholder="Nombre de usuario" required autofocus
-               value="<?php echo htmlspecialchars($usuario ?? '', ENT_QUOTES, 'UTF-8'); ?>">
+               value="<?php echo htmlspecialchars(isset($usuario) ? $usuario : '', ENT_QUOTES, 'UTF-8'); ?>">
       </div>
 
       <div class="mb-4">
