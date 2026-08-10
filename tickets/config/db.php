@@ -1,22 +1,21 @@
 <?php
 /**
- * Configuración de conexión a la base de datos (PDO)
- * Sistema de tickets de soporte técnico
+ * Configuración de conexión a la base de datos.
+ * Sistema de tickets de soporte técnico del ISSEMyM.
  *
- * NOTA IMPORTANTE (desarrollo local):
- * Actualmente apunta a la base de datos local "ticket".
- * Para producción, modifique las constantes de configuración que aparecen
- * a continuación (DB_HOST, DB_NAME, DB_USER, DB_PASS).
- *
- * No utiliza las funciones obsoletas mysql_* del legacy; usa PDO para
- * PHP 7.4 / 8.x. ok
+ * IMPORTANTE — producción (AppServ 2008, PHP 5.2.6):
+ *   El servidor NO tiene cargada la extensión `pdo_mysql`, pero SÍ tiene
+ *   `mysqli`. Por eso usamos MysqliPdo (un shim que reimplementa la API de
+ *   PDO sobre mysqli — ver includes/mysqli_pdo_shim.php). El resto del
+ *   código del proyecto sigue usando la API de PDO (prepare/execute/fetch)
+ *   contra la variable global `$pdo`; ese nombre se mantiene por compat.
  */
 
 // ------------------------------------------------------------------
 // Configuración de conexión - CAMBIAR EN PRODUCCIÓN
 // ------------------------------------------------------------------
 // Las constantes leen de variables de entorno si están definidas (para
-// Docker / otros entornos) y caen a los valores locales de XAMPP si no.
+// Docker / otros entornos) y caen a los valores locales si no.
 // En PHP 5.2 no existe el operador ?: (Elvis), por eso usamos un helper
 // que devuelve el valor del env o el default cuando está vacío/indefinido.
 function _db_env_default($name, $fallback) {
@@ -26,37 +25,25 @@ function _db_env_default($name, $fallback) {
     }
     return $val;
 }
-define('DB_HOST',    _db_env_default('DB_HOST',    'localhost')); // Servidor de base de datos
-define('DB_NAME',    _db_env_default('DB_NAME',    'ticket'));    // Nombre de la base de datos
-define('DB_USER',    _db_env_default('DB_USER',    'alan'));      // Usuario de MySQL/MariaDB (local)
-define('DB_PASS',    _db_env_default('DB_PASS',    '0000'));      // Contraseña (local)
-define('DB_CHARSET', _db_env_default('DB_CHARSET', 'utf8mb4'));   // Juego de caracteres
+define('DB_HOST',    _db_env_default('DB_HOST',    'localhost'));
+define('DB_NAME',    _db_env_default('DB_NAME',    'ticket'));
+define('DB_USER',    _db_env_default('DB_USER',    'root'));
+define('DB_PASS',    _db_env_default('DB_PASS',    'Cm1t0luc4!'));
+define('DB_CHARSET', _db_env_default('DB_CHARSET', 'utf8mb4'));
 
-// DSN para PDO (MySQL/MariaDB)
-$dsn = sprintf(
-    'mysql:host=%s;dbname=%s;charset=%s',
-    DB_HOST,
-    DB_NAME,
-    DB_CHARSET
-);
-
-// Opciones recomendadas de PDO
-$options = array(
-    PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION, // Lanzar excepciones ante errores
-    PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,       // Devolver arrays asociativos por defecto
-    // IMPORTANTE: dejar EMULATE_PREPARES en true.
-    // La tabla legacy `tickets_soporte` y sus columnas perit/coment tienen
-    // collation utf8mb3_spanish_ci, pero la conexión es utf8mb4. Con native
-    // prepares, MySQL 8 lanza "Conversion from collation ... impossible" al
-    // bindear strings a esas columnas. Emular prepares en PHP evita ese
-    // check estricto sin tocar el esquema de la BD.
-    PDO::ATTR_EMULATE_PREPARES   => true,
-);
+// Cargar el shim que reimplementa la API de PDO sobre mysqli.
+require_once dirname(__FILE__) . '/../includes/mysqli_pdo_shim.php';
 
 try {
-    $pdo = new PDO($dsn, DB_USER, DB_PASS, $options);
+    $pdo = new MysqliPdo(DB_HOST, DB_NAME, DB_USER, DB_PASS, DB_CHARSET);
 } catch (PDOException $e) {
-    // En producción se recomienda registrar el error en un log en lugar de mostrarlo.
     error_log('Error de conexión a la base de datos: ' . $e->getMessage());
+    // Diagnóstico temporal: escribe el error real a un archivo log en la
+    // carpeta del proyecto. Borrar este bloque una vez resuelto.
+    $logPath = dirname(__FILE__) . '/_db_error.log';
+    $msg = date('Y-m-d H:i:s') . ' — ' . $e->getMessage()
+         . ' | HOST=' . DB_HOST . ' | DB=' . DB_NAME . ' | USER=' . DB_USER
+         . ' | CHARSET=' . DB_CHARSET . "\n";
+    @file_put_contents($logPath, $msg, FILE_APPEND);
     die('No se pudo conectar a la base de datos. Intente más tarde.');
 }
