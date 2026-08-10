@@ -467,7 +467,7 @@ function obtenerUsuarioPorId($pdo, $id)
 
 function crearUsuario($pdo, $usuario, $password, $nombreCompleto, $rolId)
 {
-    $hash = password_hash($password, PASSWORD_BCRYPT);
+    $hash = sha256_password_hash($password);
     $stmt = $pdo->prepare("INSERT INTO usuarios (usuario, password_hash, nombre_completo, rol_id, activo, es_seed, created_at, updated_at)
                            VALUES (?, ?, ?, ?, 1, 0, NOW(), NOW())");
     $stmt->execute(array(trim($usuario), $hash, trim($nombreCompleto), $rolId));
@@ -480,7 +480,7 @@ function crearUsuario($pdo, $usuario, $password, $nombreCompleto, $rolId)
 function actualizarUsuario($pdo, $id, $nombreCompleto, $rolId, $activo, $nuevoPassword = null)
 {
     if ($nuevoPassword !== null && $nuevoPassword !== '') {
-        $hash = password_hash($nuevoPassword, PASSWORD_BCRYPT);
+        $hash = sha256_password_hash($nuevoPassword);
         $stmt = $pdo->prepare("UPDATE usuarios
                                SET nombre_completo = ?, rol_id = ?, activo = ?, password_hash = ?
                                WHERE id = ?");

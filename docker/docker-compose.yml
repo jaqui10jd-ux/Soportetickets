@@ -1,31 +1,35 @@
-# Levanta el sistema de tickets en PHP 5.4 + Apache, conectado al
-# MySQL local de XAMPP vía host.docker.internal.
+# Levanta el sistema de tickets en PHP 5.2.17 + Apache 2.2 (clagomess),
+# conectado al MySQL local de XAMPP vía host.docker.internal.
 #
 # Uso (desde esta carpeta):
 #   docker compose up -d --build
-#   docker compose logs -f php54
+#   docker compose logs -f php52
 #   docker compose down
 #
 # Acceso: http://localhost:8080
 #
-# NOTA: para que el contenedor alcance el MySQL de XAMPP hay que
-#   1) Que el usuario `alan` pueda conectarse desde fuera de localhost:
-#        CREATE USER 'alan'@'%' IDENTIFIED BY '0000';
-#        GRANT ALL PRIVILEGES ON ticket.* TO 'alan'@'%';
-#        FLUSH PRIVILEGES;
-#   2) Que XAMPP MySQL escuche en 0.0.0.0 (comentar bind-address en my.ini
-#      o dejarlo sin setear — por defecto XAMPP escucha en todas).
+# Target de producción: AppServ 2008 con PHP 5.2.6 — esta imagen es 5.2.17
+# (diferencias sólo de patch, no de features). Sirve para detectar
+# incompatibilidades reales con la API de PHP 5.2.
+#
+# Notas:
+#   - El shim MysqliPdo (includes/mysqli_pdo_shim.php) se carga desde
+#     db.php y se ejercita siempre, así que estamos probando el mismo
+#     camino de código que irá a producción (que no tiene pdo_mysql).
+#   - Para reached el MySQL de XAMPP, el usuario `root` debe poder
+#     conectarse desde fuera de localhost. XAMPP por defecto ya permite
+#     `root`@`%`, así que normalmente no hace falta tocar nada.
 
 services:
-  php54:
+  php52:
     build: .
-    container_name: tickets-php54
+    container_name: tickets-php52
     ports:
       - "8080:80"
     volumes:
       # Monta el código local dentro del contenedor. Los cambios que
       # hacés en Windows se ven en vivo al refrescar el navegador.
-      - ../tickets:/var/www/html/tickets
+      - ../tickets:/srv/htdocs/tickets
     extra_hosts:
       # Permite que el contenedor resuelva "host.docker.internal" como
       # la IP del host Windows, para reached MySQL de XAMPP.
@@ -34,7 +38,7 @@ services:
       # Sobreescribe las constantes de db.php (que ahora leen getenv()).
       DB_HOST: host.docker.internal
       DB_NAME: ticket
-      DB_USER: alan
-      DB_PASS: "0000"
+      DB_USER: root
+      DB_PASS: "Cm1t0luc4!"
       DB_CHARSET: utf8mb4
     restart: unless-stopped

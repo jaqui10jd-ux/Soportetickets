@@ -1,23 +1,19 @@
-# PHP 5.4.45 + Apache para probar la migración del sistema de tickets
-# ISSEMyM contra una versión legacy de PHP (target producción: 5.4).
+# PHP 5.2.17 + Apache 2.2 para probar la migración del sistema de tickets
+# ISSEMyM contra la versión legacy real de producción (AppServ 2008, PHP 5.2.6).
 #
-# Imagen oficial antigua (amd64, EOL 2015). Sólo para testing local de
-# compatibilidad — NUNCA exponer a Internet.
-FROM php:5.4.45-apache
+# Imagen: clagomess/docker-php-5.2 — PHP 5.2.17 + Apache 2.2.3 + mysqli.
+# Única imagen de PHP 5.2 con mantenimiento reciente en Docker Hub.
+# NO usar en producción — sólo para testing local de compatibilidad.
+FROM clagomess/docker-php-5.2:latest
 
-# Apache: habilita mod_rewrite y permite .htaccess (algunas rutas del
-# proyecto lo usan).
-RUN a2enmod rewrite \
-    && sed -ri -e 's!<Directory /var/www/>!<Directory /var/www/>\n    AllowOverride All!g' /etc/apache2/apache2.conf
+# Apache: el docroot por defecto de la imagen es /srv/htdocs. El proyecto
+# se monta en /srv/htdocs/tickets, así que cambiamos el docroot de Apache
+# para que la URL raíz sirva directamente el proyecto (http://localhost:8080
+# en vez de http://localhost:8080/tickets).
+RUN sed -ri -e 's!/srv/htdocs!/srv/htdocs/tickets!g' \
+    /opt/php-5.2.17/etc/apache2/httpd.conf \
+    /opt/php-5.2.17/etc/apache2/extra/httpd-vhosts.conf 2>/dev/null || true
 
-# Extensiones PDO para MySQL (pdo, pdo_mysql, mysqlnd). El source de PHP
-# ya viene en la imagen oficial, así que docker-php-ext-install no
-# necesita descargar nada.
-RUN docker-php-ext-install pdo pdo_mysql mysqlnd
-
-# Document root apunta a /var/www/html/tickets (el proyecto se monta ahí).
-RUN sed -ri -e 's!/var/www/html!/var/www/html/tickets!g' /etc/apache2/sites-available/000-default.conf
-
-# php.ini de desarrollo: mostrar todos los errores (es lo que queremos
-# cuando migramos a una versión vieja y buscamos incompatibilidades).
-COPY php-dev.ini /usr/local/etc/php/php.ini
+# php.ini de desarrollo: mostrar todos los errores. La imagen carga
+# automáticamente los .ini de /opt/php-5.2.17/php.ini.d/.
+COPY php-dev.ini /opt/php-5.2.17/php.ini.d/zz-dev.ini

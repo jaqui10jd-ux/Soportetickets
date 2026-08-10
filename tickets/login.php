@@ -43,7 +43,7 @@ function autenticarConBD($usuario, $password)
         if ((int) $fila['activo'] !== 1) {
             return false;
         }
-        if (!password_verify($password, $fila['password_hash'])) {
+        if (!verificar_password($password, $fila['password_hash'])) {
             return false;
         }
 

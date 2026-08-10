@@ -27,8 +27,8 @@ function _db_env_default($name, $fallback) {
 }
 define('DB_HOST',    _db_env_default('DB_HOST',    'localhost'));
 define('DB_NAME',    _db_env_default('DB_NAME',    'ticket'));
-define('DB_USER',    _db_env_default('DB_USER',    'root'));
-define('DB_PASS',    _db_env_default('DB_PASS',    'Cm1t0luc4!'));
+define('DB_USER',    _db_env_default('DB_USER',    'alan'));
+define('DB_PASS',    _db_env_default('DB_PASS',    '0000'));
 define('DB_CHARSET', _db_env_default('DB_CHARSET', 'utf8mb4'));
 
 // Cargar el shim que reimplementa la API de PDO sobre mysqli.

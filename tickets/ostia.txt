@@ -1,0 +1,8 @@
+admin=admin
+francisco.diaz=issemym2026
+francisco.angeles=issemym2026
+giovanni.sanjuan=issemym2026
+arturo.tapia=issemym2026
+joaquin.camacho=issemym2026
+oscar.valdez=issemym2026
+jacqueline.damian=issemym2026

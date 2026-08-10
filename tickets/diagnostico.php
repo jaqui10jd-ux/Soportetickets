@@ -164,6 +164,28 @@ if (!extension_loaded('mysqli')) {
                 }
             }
 
+            // Listar usuarios y formato de hash
+            echo "<h3>Usuarios y formato de password_hash</h3>";
+            try {
+                $filas = $pdo->query("SELECT id, usuario, nombre_completo, LEFT(password_hash, 4) AS prefijo, activo FROM `$dbname`.usuarios ORDER BY id")->fetchAll();
+                echo "<table><tr><th>id</th><th>usuario</th><th>nombre</th><th>formato hash</th><th>activo</th></tr>";
+                foreach ($filas as $f) {
+                    $pref = $f['prefijo'];
+                    $fmt = '<span class="warn">desconocido: ' . htmlspecialchars($pref) . '</span>';
+                    if (strpos($pref, '$2') === 0) $fmt = '<span class="err">bcrypt</span> (requiere CRYPT_BLOWFISH — ver sección 7)';
+                    if ($pref === '$sha') $fmt = '<span class="ok">sha256</span> (nuestro polyfill)';
+                    if ($f['prefijo'] === '' || $f['prefijo'] === null) $fmt = '<span class="err">vacío</span>';
+                    echo "<tr><td>" . htmlspecialchars($f['id']) . "</td>"
+                       . "<td>" . htmlspecialchars($f['usuario']) . "</td>"
+                       . "<td>" . htmlspecialchars($f['nombre_completo']) . "</td>"
+                       . "<td>$fmt</td>"
+                       . "<td>" . (intval($f['activo']) === 1 ? 'SÍ' : 'no') . "</td></tr>";
+                }
+                echo "</table>";
+            } catch (Exception $e) {
+                echo "<p class='err'>No se pudo listar usuarios: " . htmlspecialchars($e->getMessage()) . "</p>";
+            }
+
         } catch (Exception $e) {
             echo "<p class='err'>Error: " . htmlspecialchars($e->getMessage()) . "</p>";
 
@@ -206,9 +228,46 @@ if ($w === false) {
     @unlink($testFile);
 }
 
-// ---------- 7. Log de errores recientes ----------
+// ---------- 7. Soporte bcrypt (CLAVE para usuarios existentes) ----------
+echo "<h2>7. Soporte bcrypt (¿funcionan los usuarios existentes?)</h2>";
+echo "<p>Si los usuarios existentes tienen hashes <code>\$2y\$...</code> (bcrypt), el polyfill de <code>compat.php</code> solo puede verificarlos si PHP soporta <code>CRYPT_BLOWFISH</code>. En PHP 5.2 sobre Windows, casi nunca funciona. Si la prueba abajo falla, los usuarios actuales no podrán iniciar sesión y hay que resetear sus passwords (ver <code>database/regenerar_password.php</code>).</p>";
+
+require_once dirname(__FILE__) . '/compat.php';
+
+echo "<table>";
+$cbDefined = defined('CRYPT_BLOWFISH');
+echo "<tr><th>CRYPT_BLOWFISH definido</th><td class='" . ($cbDefined ? 'ok' : 'err') . "'>" . ($cbDefined ? 'SÍ (=' . CRYPT_BLOWFISH . ')' : 'NO') . "</td></tr>";
+
+// Prueba directa con crypt()
+$testSalt = '$2y$07$usesomesillystringfore';
+$testCrypt = crypt('test123', $testSalt);
+$testCryptOk = (strpos($testCrypt, '$2y$') === 0) && ($testCrypt !== $testSalt) && ($testCrypt !== '*0') && ($testCrypt !== '*1');
+echo "<tr><th>crypt() con salt bcrypt</th><td class='" . ($testCryptOk ? 'ok' : 'err') . "'>" . ($testCryptOk ? 'SÍ — ' . htmlspecialchars(substr($testCrypt, 0, 30)) . '...' : 'NO — devuelve: ' . htmlspecialchars($testCrypt)) . "</td></tr>";
+
+// Prueba con password_verify (polyfill) contra hash conocido de 'test123'
+$knownHash = '$2y$07$zaRw2/BuD/Szr7Y7p4j6XuYG7.nJUKERugbHhAXNRmlFL0I/lIS.u';
+$pvOk = password_verify('test123', $knownHash);
+echo "<tr><th>password_verify('test123', bcrypt-known)</th><td class='" . ($pvOk ? 'ok' : 'err') . "'>" . ($pvOk ? 'SÍ — bcrypt verifica' : 'NO — bcrypt NO verifica') . "</td></tr>";
+
+// Prueba con sha256 (nuestro polyfill)
+$shaHash = password_hash('test123', PASSWORD_BCRYPT);
+$pvShaOk = password_verify('test123', $shaHash);
+echo "<tr><th>password_verify('test123', sha256-polyfill)</th><td class='" . ($pvShaOk ? 'ok' : 'err') . "'>" . ($pvShaOk ? 'SÍ — sha256 verifica (' . htmlspecialchars(substr($shaHash, 0, 20)) . '...)' : 'NO') . "</td></tr>";
+echo "</table>";
+
+if ($pvOk) {
+    echo "<p class='ok'>Usuarios existentes con bcrypt SÍ podrán iniciar sesión. No necesitas resetear passwords.</p>";
+} else {
+    echo "<p class='err'>Usuarios existentes con bcrypt NO podrán iniciar sesión. Tienes dos opciones:</p>";
+    echo "<ul>";
+    echo "<li><strong>Resetear passwords</strong> con <code>database/regenerar_password.php</code> (simple, recomendado si hay pocos usuarios). Genera hashes sha256 que SÍ funcionan en PHP 5.2.</li>";
+    echo "<li>Pedir implementación de un <strong>verificador bcrypt puro-PHP</strong> (~500 líneas) que no dependa de <code>crypt()</code> del sistema. Solo necesario si quieres preservar los passwords actuales sin resetear.</li>";
+    echo "</ul>";
+}
+
+// ---------- 8. Log de errores recientes ----------
 $logPath = dirname(__FILE__) . '/config/_db_error.log';
-echo "<h2>7. Últimos errores de conexión (config/_db_error.log)</h2>";
+echo "<h2>8. Últimos errores de conexión (config/_db_error.log)</h2>";
 if (file_exists($logPath)) {
     $contenido = file_get_contents($logPath);
     $ultimas5 = implode("\n", array_slice(explode("\n", trim($contenido)), -5));
